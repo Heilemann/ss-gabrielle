@@ -249,6 +249,7 @@ def rooms(view, region, z0, height, layer, head):
         if height-head > .3: keep(layer, 'Door heads', 'wall', prism(LineString([h, j]).buffer(.35, cap_style=2), z0+head+.1, z0+height))
         for e in (h+t*.25, j-t*.25): keep(layer, 'Door frames', 'furniture', prism(LineString([e-t*.25, e+t*.25]).buffer(.6, cap_style=2), z0, z0+head+.1))
         keep(layer, 'Door frames', 'furniture', prism(LineString([h, j]).buffer(.6, cap_style=2), z0+head, z0+head+.5) if height-head > .6 else None); keep(layer, 'Door frames', 'brass', prism(LineString([h, j]).buffer(.4, cap_style=2), z0, z0+.2))
+    B.swing(gates, dl, z0)
     for d in dl:                                                          # door furniture: panels and knobs
         a, b = np.array(d.coords[0]), np.array(d.coords[-1]); W = unary_union(wl); h, t = (a, b) if W.distance(Point(a)) < W.distance(Point(b)) else (b, a); u = (t-h)/np.linalg.norm(t-h); n = np.array((-u[1], u[0])); k = t-u*.9
         for s in (1, -1): keep(layer, 'Door handles', 'brass', rod((*(k+n*.2*s), z0+9), (*(k+n*.75*s), z0+9), .14, 5), rod((*(k+n*.65*s), z0+9), (*(k+n*1.05*s), z0+9), .34, 8))
@@ -479,12 +480,15 @@ g = (869.6, -13); keep(L, 'Line-throwing gun', 'wood', box(867, 873, -14.6, -11.
 keep(L, 'Powder and projectile chests', 'dado', box(868, 873, -10.6, -7.6, z+.3, z+3.6)) if False else None
 for k in range(4): keep(L, 'Line tubs', 'wood', turn([(0, .3), (1.6, .3), (1.9, 3.6), (1.7, 3.6), (1.5, .6)], (869+4.2*(k % 2), 5.6+4.2*(k//2), z), 14)); keep(L, 'Line tubs', 'rope', turn([(.4, 2.6), (1.6, 2.6), (1.6, 3.2), (.4, 3.2)], (869+4.2*(k % 2), 5.6+4.2*(k//2), z), 14))
 
+for d in [doorways(*B.used['tween'])]: B.swing(d, B.used['tween'][1], 107.3)
+
 # ================================================================ aftcastle
 L, UP, z = 'main deck', 'castles', MAIN; H = 18.8
 aft = sbox(145.3, -47.7, 254.9, 47.7).intersection(outline(139, 1.1))
 rs, gaps = rooms('main', aft, z, H, L, 17.2)
 gaps = gaps.union(sbox(198.3, -4.5, 201.4, 5.9))                          # doorway to the stair down to the steering gear
-comp = sbox(202.9, -5.4, 228, 5.4)
+comp = sbox(202.9, -5.4, 222, 5.4)
+keep(L, 'Stair casing', 'white', prism(sbox(217.8, -6, 222.6, 6), z+5.4, z+5.9), prism(sbox(222.1, -6, 222.6, 6), z, z+5.4), *[prism(sbox(217.8, min(s*5.5, s*6), 222.6, max(s*5.5, s*6)), z, z+5.4) for s in (1, -1)])   # headroom over the lower steps, boxed in under the bunk ends
 for r in rs:
     if r.contains(Point(188, 42)) or r.contains(Point(188, -42)): continue
     wetp = r.contains(Point(209, 42)) or r.contains(Point(208, -42)); floor(r.difference(comp), z, 'tile' if wetp else 'lino', L, 'Tiled floors' if wetp else 'Linoleum floors')
@@ -495,7 +499,7 @@ def castle_cabin(xe, face, hinge, far):
     d = 1 if face == '+x' else -1; e = xe+.55*d; k = 1 if far > hinge else -1; hw, fw = hinge+.55*k, far-.55*k; inward, back = ('+y', '-y') if k > 0 else ('-y', '+y')
     b = dict(low=3.4, high=10.7, posts=14.4); at(bunks(min(21.4, abs(fw-hw)-.4), **b), L, z, face, e, (hw+fw)/2); at(bunks(20.5, 8, **b), L, z, back, fw, e+d*19.6)
     at(lockers(2, 4.6, 4.8, 15.6), L, z, inward, hw, e+d*14.2); at(boots(), L, z, inward, hw, e+d*20.6); at(hooks(5, 1), L, z-2.4, inward, hw, e+d*22.4) if rnd.random() < .7 else None
-    if rnd.random() < .7: at(seabag(), L, z, back, fw, e+d*32.6)
+    if rnd.random() < .7 and not (d < 0 and far == .9): at(seabag(), L, z, back, fw, e+d*32.6)
     fixture(e+d*19, (hw+fw)/2, 157.8, UP)
 for xe, f in ((145.3, '+x'), (254.9, '-x')):
     for hinge, far in ((24.6, 47.7), (24.6, .9), (-23.3, .9), (-23.3, -47.7)): castle_cabin(xe, f, hinge, far)

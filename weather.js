@@ -97,12 +97,22 @@ function grain() {
   const t = new T.DataTexture(Uint8Array.from(v, q => q * 256), n, n, T.RedFormat); t.needsUpdate = true; return t;
 }
 // How hard the salt has got at each paint. Rust runs down the outside of the ship only, and never repeats: it is placed by where on her it is.
-const RUST = {hull: .85, bottom: .6, white: .5, wall: .42, steel: .8, buff: .55, mast: .55, metal: .8, stack: .7, boat: .3, redlead: .5};
+const RUST = {hull: .85, bottom: .6, white: .5, wall: .42, steel: .8, buff: .55, mast: .55, metal: .8, stack: .35, boat: .3, redlead: .5};
+// Noise with no period, unlike the sheet: for whatever is seen along the whole ship.
+const NOISE = `
+float hs(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float vn(vec2 p){ vec2 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); return mix(mix(hs(i), hs(i + vec2(1., 0.)), f.x), mix(hs(i + vec2(0., 1.)), hs(i + 1.), f.x), f.y); }`;
+// The hull's picture is six metres square. Its rows of plates are cut at the seams, given at these heights in it, and every plate takes
+// its own piece of the row, some turned end for end.
+const SEAMS = {hull: [.377, .800], bottom: [.312, .803]};
+const PLATES = ([a, b]) => `
+vec4 plateId(vec2 uv){ float f = floor(uv.y), w = uv.y - f, row = f * 2. + (w < ${a.toFixed(3)} ? -1. : w < ${b.toFixed(3)} ? 0. : 1.) + 200.; float c = floor(uv.x * 1.13 + hs(vec2(row, 7.)) * 9.) + 100.; return vec4(hs(vec2(c, row)), hs(vec2(row, c + 50.)) < .5 ? -1. : 1., 0., hs(vec2(c + 17., row + 31.))); }
+vec4 plateAt(sampler2D s, vec2 uv, vec2 dx, vec2 dy){ vec4 k = plateId(uv); vec2 m = vec2(k.y, 1.); return textureGrad(s, uv * m + vec2(k.x, 0.), dx * m, dy * m); }`;
 /** Lets snow lie on, and rain wet, whatever faces the open sky. Works in the ship's own frame, so it holds while she rolls.
  *  Safe on shared materials, on clipped ones, and more than once. Call it after createWeather. */
 export function frost(material, kit) {
   const u = kit.frost; if (!u || !material?.isMeshStandardMaterial || material.transparent || done.has(material)) return material;
-  done.add(material); const rust = RUST[material.name] || 0, was = material.onBeforeCompile, key = material.customProgramCacheKey.bind(material)();
+  done.add(material); const rust = RUST[material.name] || 0, plates = material.map && SEAMS[material.name], was = material.onBeforeCompile, key = material.customProgramCacheKey.bind(material)();
   material.onBeforeCompile = function (sh, gl) {
     was.call(this, sh, gl); Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 uShipInv; varying vec3 vAboard;')
@@ -112,14 +122,16 @@ export function frost(material, kit) {
           q = instanceMatrix * q;
         #endif
         vAboard = (uShipInv * modelMatrix * q).xyz; }`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform mat4 uShipInv; uniform vec4 uSettle; uniform vec2 uFrom; uniform sampler2D uOpen, uTex; varying vec3 vAboard;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform mat4 uShipInv; uniform vec4 uSettle; uniform vec2 uFrom; uniform sampler2D uOpen, uTex; varying vec3 vAboard;' + (rust ? NOISE : '') + (plates ? PLATES(plates) : ''))
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         ${rust ? `{
           vec3 up = normalize(mat3(uShipInv) * inverseTransformDirection(nonPerturbedNormal, viewMatrix)), a = vAboard; float along = abs(up.z) > abs(up.x) ? a.x : a.z + 40.;
           vec2 q = a.xz + up.xz * .5; float out_ = smoothstep(-.5, .1, a.y - textureLod(uOpen, vec2(q.x / ${(2 * RX).toFixed(1)} + .5, .5 - q.y / ${(2 * RZ).toFixed(1)}), 0.).r);
-          float patch_ = texture2D(uTex, vec2(along * .021, a.y * .06) + up.zx * .13).b, run = texture2D(uTex, vec2(along * .47, a.y * .021 + patch_ * .1)).b * .62 + texture2D(uTex, vec2(along * 1.7, a.y * .05)).b * .38, spot = texture2D(uTex, vec2(along, a.y) * .39 + up.xz * .2).b * .55 + texture2D(uTex, vec2(along, a.y) * 1.9 + a.z * .3).b * .45;
-          float flat_ = abs(up.y), r = mix(smoothstep(.62, .88, run + (patch_ - .5) * .34), 0., smoothstep(.5, .8, flat_)) * .5 + smoothstep(.71, .84, spot + (patch_ - .5) * .30) * .8;
-          r = clamp(r * out_ * ${rust.toFixed(2)}, 0., .88); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.10, .026, .008), vec3(.32, .105, .030), texture2D(uTex, vec2(along, a.y) * 2.7).b), r); roughnessFactor = mix(roughnessFactor, .95, r); metalnessFactor *= 1. - r;
+          vec2 p = vec2(along + (up.z < 0. ? 311. : 0.) + (abs(up.z) > abs(up.x) ? 0. : 170.), a.y + a.z * abs(up.y) * 1.3); float px = fwidth(along) + fwidth(a.y), far_ = smoothstep(.08, .5, px);
+          float area = vn(p * vec2(.052, .10)) * .6 + vn(p * vec2(.19, .23) + 9.) * .4, lean = vn(p * vec2(.6, .3));
+          float run = vn(vec2(p.x * 1.15 + lean * .3, p.y * .10 + lean)) * .5 + vn(vec2(p.x * 3.7, p.y * .27 + lean * 2.)) * .5, spot = vn(p * .83) * .36 + vn(p * 2.6 + 5.) * .32 + mix(vn(p * 8.3) * .6 + vn(p * 21.) * .4, .5, far_) * .32;
+          float flat_ = abs(up.y), r = smoothstep(.76, 1.06, run + (area - .5) * .9) * (1. - smoothstep(.5, .8, flat_)) * .62 + smoothstep(.71, .86, spot + (area - .5) * .5) * .8;
+          r = clamp(r * out_ * ${rust.toFixed(2)}, 0., .88); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.085, .022, .007), vec3(.30, .098, .028), mix(vn(p * 5.1 + 3.), .5, far_) * .7 + area * .3), r); roughnessFactor = mix(roughnessFactor, .95, r); metalnessFactor *= 1. - r;
         }` : ''}
         if (uSettle.x + uSettle.y + uSettle.z > .004) {
           vec3 up = normalize(mat3(uShipInv) * inverseTransformDirection(nonPerturbedNormal, viewMatrix)); vec2 at = vAboard.xz + vec2(vAboard.y * .37, vAboard.y * .21) * (1. - abs(up.y));
@@ -132,8 +144,11 @@ export function frost(material, kit) {
           vec2 lump = (texture2D(uTex, at * .11).rg - .5) * .5 + (texture2D(uTex, at.yx * .37).rg - .5) * .25;
           normal = normalize(mix(normal, normalize(nonPerturbedNormal + mat3(viewMatrix) * (vec3(lump.x, 0., lump.y) * mat3(uShipInv)) * flat_), snow));
         }`);
+    if (plates) sh.fragmentShader = sh.fragmentShader
+      .replace('#include <map_fragment>', `vec4 sheet = plateAt(map, vMapUv, dFdx(vMapUv), dFdy(vMapUv)); float tone = plateId(vMapUv).w; ${material.name === 'hull' ? 'float baked = clamp((sheet.r - sheet.b) * 14., 0., 1.); sheet.rgb = mix(sheet.rgb, vec3(sheet.b), baked * .85);' : ''} diffuseColor *= vec4(sheet.rgb * mix(.80, 1.16, tone), 1.);`)
+      .replace('#include <bumpmap_pars_fragment>', T.ShaderChunk.bumpmap_pars_fragment.replace(/texture2D\( bumpMap, (vBumpMapUv[^)]*?) \)/g, 'plateAt( bumpMap, $1, dSTdx, dSTdy )'));
   };
-  material.customProgramCacheKey = () => key + '|frost' + rust; material.needsUpdate = true; return material;
+  material.customProgramCacheKey = () => key + '|frost' + rust + (plates || ''); material.needsUpdate = true; return material;
 }
 
 export function createWeather(kit) {

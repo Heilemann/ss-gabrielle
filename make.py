@@ -85,6 +85,7 @@ def nav(out, drawn):
     d = dict(stairs=s, ladders=[dict(a=p(q['x'], q['y'], q['z0']), b=p(q['x'], q['y'], q['z1']), face=[q['face'][0], -q['face'][1]], off=p(*q['off'])) for q in B.nav['ladders']],
              lamps=[p(q['x'], q['y'], q['z'])+[q['kind']] for q in B.nav['lamps']], waterline=dict(y=round(Z['water']*M, 3), half=[[round((x-X0)*M, 2), round(waterline(x, Z['water'])*M, 3)] for x in np.linspace(120, 1601, 120)]))
     d['cameras'] = [dict(q, eye=p(*q['eye']), target=p(*q['target'])) for q in B.nav['cameras']]
+    d['swings'] = [[round((q[i]-X0)*M, 3) if i % 2 == 0 else round(-q[i]*M, 3) for i in range(6)]+[round(q[6]*M, 2)] for q in B.nav['swings']]
     d['drive'] = B.nav.get('drive')
     d['drawn'] = drawn                                                    # parts that are on the blueprint, for the line drawing
     d['wires'] = [dict(q, pts=[p(*a) for a in q['pts']], r=round(q['r']*M, 4)) for q in B.nav['wires']]
@@ -109,6 +110,9 @@ def labels(out):
     lab.append(['tween', 'Steering engine', round((172-X0)*M, 2), round(113*M, 2), 0])
     for n, x, z in (('Forecastle', 1545, 172), ('Aftcastle', 200, 170), ('Stack', 826, 282), ("Crow's nest", 1272, 250), ('Flying bridge', 892, 226), ('Engine room skylight', 729.5, 178), ('Aerial', 700, 282), ('Hatch #1', 1341, 149), ('Hatch #2', 1176, 149), ('Hatch #3', 1006, 149), ('Hatch #4', 502, 149), ('Hatch #5', 336, 149), ('Rudder', 138, 50)):
         lab.append(['whole', n, round((x-X0)*M, 2), round(point(x, 0, z, 99)*M, 2), 0])
+    for q in lab:                                                          # the arrows' ends, where the drawing had to write outside the hull
+        if q[1] == 'Chain locker': q[2], q[4] = 61.0, 1.05
+        if q[1] == 'Valve space': q[4] = -.35
     open(out+'/labels.json', 'w').write('[\n'+',\n'.join(json.dumps(q, ensure_ascii=False) for q in lab)+'\n]\n')
 
 if __name__ == '__main__': main()

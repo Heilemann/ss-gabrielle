@@ -48,6 +48,20 @@ const cut = flat.clone(); cut.clippingPlanes = clip; cut.onBeforeCompile = s => 
 const uPx = {value: new T.Vector2()}, uBlue = {value: 0}, rims = [.82, .36].map(k => { const m = new T.MeshBasicMaterial({color: BLUE.clone().lerp(new T.Color(1, 1, 1), k), side: T.BackSide, clippingPlanes: clip, polygonOffset: true, polygonOffsetFactor: 2.5, polygonOffsetUnits: 12});   // set back, so a part cut open does not fill with it
   m.onBeforeCompile = s => { s.uniforms.uPx = uPx; s.vertexShader = 'uniform vec2 uPx;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvec2 rim = (normalMatrix * normal).xy; gl_Position.xy += rim / max(length(rim), 1e-4) * uPx * gl_Position.w;') }; return m });
 const floats = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(-72, 7.187, 9), new T.Vector3(72, 7.187, 9)]), new T.LineDashedMaterial({color: 0xffffff, dashSize: .9, gapSize: .6})); floats.computeLineDistances(); floats.visible = false; ship.add(floats);
+const light = ink.clone(); light.opacity = .5; light.clippingPlanes = clip;
+const SLIM = /rails|dodgers|davits|boarding chains|ladder|booms/, INBOARD = /hull frames/, OVERHEAD = /Door handles|hanging carcasses|meat rails/, WIDE = /hold #|Hatch|Reefer|Bosun|castle|^Engine room$|Upper/, MAIN = /^(Lower hold|Engine room$|Bridge$|Bosun|Steering|Crew's|Officers'|Captain's cabin|Owner|Aftcastle|Forecastle|Reefer)/;
+// The sweep of every door, dotted as on the drawing.
+const sweeps = [];
+function swings(list) {
+  const by = {}, leaves = {}, mat = new T.LineDashedMaterial({color: 0xffffff, dashSize: .07, gapSize: .06, transparent: true, opacity: .7});
+  for (const [hx, hz, tx, tz, jx, jz, y] of list) {
+    const d = PLANS.slice(1).find(q => y > q[3] - 1), r = Math.hypot(tx - hx, tz - hz), a = Math.atan2(tz - hz, tx - hx); let b = Math.atan2(jz - hz, jx - hx) - a; b = Math.atan2(Math.sin(b), Math.cos(b)); const p = by[d[0]] ||= [], Y = d[2] - .03, nx = (tz - hz) / r * .022, nz = (hx - tx) / r * .022;
+    for (const s of [1, -1]) (leaves[d[0]] ||= []).push(new T.Vector3(hx + nx * s, Y, hz + nz * s), new T.Vector3(tx + nx * s, Y, tz + nz * s)); leaves[d[0]].push(new T.Vector3(tx + nx, Y, tz + nz), new T.Vector3(tx - nx, Y, tz - nz));      // the leaf itself, which the cut would open like an empty box
+    for (let i = 0; i < 14; i++) for (const k of [i, i + 1]) p.push(new T.Vector3(hx + r * Math.cos(a + b * k / 14), d[2] - .03, hz + r * Math.sin(a + b * k / 14)));
+  }
+  for (const k in leaves) { const l = new T.LineSegments(new T.BufferGeometry().setFromPoints(leaves[k]), new T.LineBasicMaterial({color: 0xffffff})); l.userData.k = k; l.visible = false; sweeps.push(l); ship.add(l) }
+  for (const k in by) { const g = new T.BufferGeometry().setFromPoints(by[k]), at = []; let s = 0; for (let i = 0; i < by[k].length; i += 2) { if (i % 28 === 0) s = 0; at.push(s, s += by[k][i].distanceTo(by[k][i + 1])) } g.setAttribute('lineDistance', new T.Float32BufferAttribute(at, 1)); const l = new T.LineSegments(g, mat); l.userData.k = k; l.visible = false; sweeps.push(l); ship.add(l) }
+}
 const paper = new T.MeshLambertMaterial({color: 0x2f4bab, side: T.DoubleSide, clippingPlanes: clip, polygonOffset: true, polygonOffsetFactor: .6, polygonOffsetUnits: 1});
 
 const meshes = []; let nav = {cameras: [], lamps: [], drawn: []}, labels = [], drawn = new Set(), picked = null, dirty = true, fly = null, sea = null, wires = null, walker = null, drive = null;
@@ -59,8 +73,14 @@ const lines = () => plan ? !plan.color : $('drawing').checked, wet = () => sea &
 let plan = null;                                                       // the overhead plan on show: {deck, room, back}
 let dry = false;                                                       // a view of the hull below the waterline: the sea is lifted away for it
 
-const outline = m => { if (m.userData.e) return; m.userData.e = new T.LineSegments(new T.EdgesGeometry(m.geometry, m.userData.drawn ? 28 : 40), m.userData.drawn ? ink : faint); m.userData.e.visible = false; m.add(m.userData.e);
-  const r = m.userData.r = new T.Mesh(m.geometry, rims[m.userData.drawn ? 0 : 1]); r.visible = false; m.add(r) };
+/** The pierced walls are cut up into slivers whose seams run slantwise to the portholes. No wall has a slanting edge, so those go. */
+function square(g, n) {
+  if (!/\/ walls|dado|panelling/.test(n)) return g; const p = g.attributes.position.array, out = [];
+  for (let i = 0; i < p.length; i += 6) { const h = Math.hypot(p[i + 3] - p[i], p[i + 5] - p[i + 2]), u = Math.abs(p[i + 4] - p[i + 1]); if (Math.hypot(h, u) < .16 || u < .12 * h || h < .03 * u) out.push(...p.subarray(i, i + 6)) }
+  return new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(out, 3));
+}
+const outline = m => { if (m.userData.e) return; m.userData.e = new T.LineSegments(square(new T.EdgesGeometry(m.geometry, m.userData.drawn ? 28 : 40), m.userData.n), SLIM.test(m.userData.n) ? light : m.userData.drawn ? ink : faint); m.userData.e.visible = false; m.add(m.userData.e);
+  const r = m.userData.r = new T.Mesh(m.geometry, rims[m.userData.drawn && !SLIM.test(m.userData.n) ? 0 : 1]); r.visible = false; m.add(r) };
 /** Hold the picture as it is, and let it melt into the next one. Call it just before a change. */
 function blend(ms = 750) {
   if (calm || !meshes.length || !$('load').hidden) return; const o = $('was'); if (o.width !== canvas.width || o.height !== canvas.height) { o.width = canvas.width; o.height = canvas.height }
@@ -68,19 +88,20 @@ function blend(ms = 750) {
   $('labels').animate([{opacity: 0}, {opacity: 0, offset: .35}, {opacity: 1}], {duration: ms * 1.3, easing: 'ease-out'});
 }
 function apply() {
-  const hid = above.slice(0, level()[2]).flat(), ln = lines(); if (plan && !plan.side) hid.push('rigging'); cutT.constant = plan && !plan.side ? plan.deck[2] : 99;
+  const hid = above.slice(0, level()[2]).flat(), ln = lines(); if (plan && !plan.side) hid.push('rigging'); if (plan?.side && plan.slice < -1) hid.push('rigging', 'stack');      /* cut to port of them, only scraps would be left */ cutT.constant = plan && !plan.side ? plan.deck[2] : 99; cutT.normal.set(0, -1, 0);
+  if (plan?.side && plan.whole === SIDES[1] && !plan.room && !plan.at) { const n = Math.hypot(.22, 1); cutT.normal.set(0, -.22 / n, -1 / n); cutT.constant = (3.2 + .22 * 12) / n }      // the house is narrower the higher it goes, so the slice leans in with it
   cutS.constant = plan?.side ? plan.slice : plan || $('cutSide').value === '0' ? 99 : 7.6 - 15 * $('cutSide').value / 100; cutB.constant = plan || $('cutBow').value === '0' ? 99 : 67 - 133 * $('cutBow').value / 100;
   const away = $('atsea').checked && !ln ? /, lowered/ : /, stowed/;                 // the side ladder is hoisted in for sea
-  const blue = plan && ln, near = plan && (plan.room || plan.at || plan.part != null || plan.deck[5] && !plan.side); floats.visible = !!(blue && plan.side);
+  const blue = plan && ln, near = plan && (plan.room || plan.at || plan.part != null || plan.deck[5] && !plan.side); floats.visible = !!(blue && plan.side); document.body.classList.toggle('ink', !!blue); sweeps.forEach(q => { q.visible = !!(near && blue && !plan.side && q.userData.k === plan.deck[0]) });
   for (const m of meshes) {
-    const n = m.userData.n; m.visible = !hid.some(h => n.startsWith(h)) && !(ln && !m.userData.drawn && !near) && !away.test(n);
+    const n = m.userData.n; m.visible = !hid.some(h => n.startsWith(h)) && !(ln && !m.userData.drawn && !near) && !away.test(n) && !(blue && (plan.side ? plan.slice > 90 && INBOARD.test(n) : OVERHEAD.test(n)));
     if (ln && m.visible) outline(m);
     if (m.userData.e) { m.userData.e.visible = ln; m.userData.r.visible = !!blue }
-    m.material = blue ? !plan.side && /walls|bulkheads/.test(n) ? cut : flat : ln ? paper : m.userData.m;
+    m.material = blue ? !plan.side && !plan.side && /walls|bulkheads/.test(n) ? cut : flat : ln ? paper : m.userData.m;
   }
   gl.toneMapping = ln ? T.NoToneMapping : T.ACESFilmicToneMapping; paper.needsUpdate = true;
-  if (wires) { wires.setVisible(!ln || !!plan?.side); wires.setHidden(hid); uBlue.value = blue ? 1 : 0; wires.materials[1].visible = !blue; } gl.shadowMap.enabled = !ln; ground();
-  const k = level()[0]; for (const l of labels) l.on = (plan?.side ? !SKIP.test(l.n) && (l.p.z > plan.slice - 3 || /tween|holds/.test(l.k)) && (plan.slice < 90 || l.k === 'whole') : plan ? !/^(Superstructure|Bridge deck)$/.test(l.n) : $('labelsOn').checked) && (l.k === k || !!plan?.side); gl.shadowMap.needsUpdate = true; draw();
+  if (wires) { wires.setVisible(!ln || !!plan?.side && plan.slice > -1); wires.setHidden(hid); uBlue.value = blue ? 1 : 0; wires.materials[1].visible = !blue; } gl.shadowMap.enabled = !ln; ground();
+  const k = level()[0]; for (const l of labels) l.on = (plan?.side ? !SKIP.test(l.n) && (near || plan.slice > 90 || MAIN.test(l.n)) && (plan.slice > 90 ? l.k === 'whole' && !/skylight/.test(l.n) : l.p.z > plan.slice - 3 || WIDE.test(l.n) || /tween|holds/.test(l.k)) : plan ? !/^(Superstructure|Bridge deck|Rudder|Aerial|Crow's nest)$/.test(l.n) && (near || !/^(Cabin|WC|Showers|First mate|Chief|Engine$|.*boiler|Chain)/.test(l.n)) : $('labelsOn').checked) && (l.k === k || !!plan?.side); gl.shadowMap.needsUpdate = true; draw();
 }
 function ground() {
   const w = !!wet(); if (ground.was !== w) { ground.was = w; sea?.setVisible(w); if (!w) scene.background = BLUE; yard.visible = !w; gl.shadowMap.needsUpdate = true }
@@ -143,8 +164,8 @@ function drawPlan({deck, room, at, side = false, whole = SIDES[0], part = null, 
   const from = plan, p = at || room?.p, slice = side ? !p ? whole[1] : /tween|holds/.test(deck[0]) && room?.n !== 'Shaft tunnel' ? Math.max(1.6, p.z + .3) : p.z + .3 : 0      // in the holds, just clear of what stands in the middle
    , detail = q => !!(q?.room || q?.at || q?.part != null), same = from?.deck === deck && !!from.color === !!color && detail(from) === detail({room, at, part}) && from.side === side && from.slice === slice, tall = cam.aspect < 1 && !side;
   const parts = p ? null : PARTS[side ? 'side' : deck[0]], bit = parts?.[part];
-  const [w, h] = bit ? [bit[2], side ? 24 : 17] : p ? [deck[4], deck[4] * .62] : side ? [139, 31] : deck[5] ? [deck[5][1], 17] : [139, 21], a = tall ? [h, w] : [w, h], free = 1 - (tall ? 260 : 200) / Math.max(400, stage.clientHeight);
-  const high = Math.max(a[1] / free, a[0] / cam.aspect), d = high / 2 / HALF, tgt = side ? new T.Vector3(p ? p.x : bit?.[1] ?? 0, (p ? deck[3] + {holds: 4, tween: 1.6}[deck[0]] || deck[3] + 1.1 : bit ? 11 : 13) - high * .05, p ? p.z : 0) : new T.Vector3(p ? p.x : bit?.[1] ?? deck[5]?.[0] ?? 0, deck[3], p ? p.z : 0); if (tall) tgt.x -= high * .075; else if (!side) tgt.z += high * .05;
+  const [w, h] = bit ? [bit[2], side ? 27 : 17] : p ? [deck[4], deck[4] * .62] : side ? [139, 31] : deck[5] ? [deck[5][1], 17] : [139, 21], a = tall ? [h, w] : [w, h], free = 1 - (tall ? 260 : 200) / Math.max(400, stage.clientHeight);
+  const high = Math.max(a[1] / free, a[0] / cam.aspect), d = high / 2 / HALF, tgt = side ? new T.Vector3(p ? p.x : bit?.[1] ?? 0, (p ? deck[0] === 'whole' ? p.y + 1 : deck[3] + ({holds: 4, tween: 1.6}[deck[0]] || 1.1) : bit ? 12.5 : 13) - high * .05, p ? p.z : 0) : new T.Vector3(p ? p.x : bit?.[1] ?? deck[5]?.[0] ?? 0, deck[3], p ? p.z : 0); if (tall) tgt.x -= high * .075; else if (!side) tgt.z += high * .05;
   if (!same && !now) blend(from ? 750 : 900);
   if (!from) { ship.userData.back = {spot: $('spot').value, eye: spot && {...spot}, cam: cam.position.clone(), tgt: orbit.target.clone(), fov: cam.fov} }
   plan = {deck, room, at, side, slice, whole, part, color, back: ship.userData.back}; fly = null; spot = null; cam.fov = FLAT; roofed = null; orbit.enabled = true; orbit.enableRotate = false; orbit.minDistance = 3 / HALF; orbit.maxDistance = 200 / HALF; orbit.mouseButtons.LEFT = T.MOUSE.PAN; orbit.touches.ONE = T.TOUCH.PAN;
@@ -173,7 +194,7 @@ function place() {
   const W = stage.clientWidth, H = stage.clientHeight, used = [[0, 0, 330, 80]];
   for (const l of labels) {
     if (!l.on || walker?.active) { l.el.hidden = true; continue }
-    v.copy(l.p); const cut = cutS.distanceToPoint(v) < 0 || cutB.distanceToPoint(v) < 0 || cutT.distanceToPoint(v) < 0; ship.localToWorld(v).project(cam);
+    v.copy(l.p); if (plan?.side && WIDE.test(l.n)) v.z = Math.min(v.z, plan.slice - .1); const cut = cutS.distanceToPoint(v) < 0 || cutB.distanceToPoint(v) < 0 || cutT.distanceToPoint(v) < 0; ship.localToWorld(v).project(cam);
     const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H, w = l.w / 2 + 4, box = [x - w, y - 9, x + w, y + 9];
     const ok = !cut && v.z < 1 && x > w && x < W - w && y > 8 && y < H - (plan ? 150 : 100) && !used.some(u => box[0] < u[2] && box[2] > u[0] && box[1] < u[3] && box[3] > u[1]);
     l.el.hidden = !ok; if (ok) { used.push(box); l.el.style.transform = `translate(${x - l.w / 2}px,${y - 8}px)` }
@@ -285,7 +306,7 @@ async function start(saved) {
   try {
     const [res, lab, nv, S, W, K, D] = await Promise.all([fetch(MODEL), fetch('labels.json').then(r => r.json()), fetch('nav.json').then(r => r.json()), mod('sea'), mod('wires'), mod('walk'), mod('drive')]); if (!res.ok) throw new Error(res.status);
     const rd = (/\.gz$/.test(MODEL) ? res.body.pipeThrough(new DecompressionStream('gzip')) : res.body).getReader(), parts = []; let got = 0; for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length; $('load').textContent = `Loading the ship, ${(got / 1e6).toFixed(1)} MB` }
-    const g = await new GLTFLoader().parseAsync(await new Blob(parts).arrayBuffer(), ''); nav = nv; drawn = new Set(nv.drawn);
+    const g = await new GLTFLoader().parseAsync(await new Blob(parts).arrayBuffer(), ''); nav = nv; swings(nv.swings || []); drawn = new Set(nv.drawn);
     g.scene.traverse(o => {
       if (!o.isMesh) return; const n = o.userData.name || o.name, m = o.material.clone(), k = o.material.name; m.clippingPlanes = clip; m.clipShadows = true;
       if (m.map) { m.map.anisotropy = 8; if (!/papers|chart|dials|radio|ensign/.test(k)) { m.bumpMap = m.map; m.bumpScale = 1.4 } }

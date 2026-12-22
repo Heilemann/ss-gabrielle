@@ -378,17 +378,8 @@ for x, r, d in ((421.5, 3.95, 1), (583.9, 2.55, -1), (1088.1, 2.55, 1), (1261.8,
 def buoy(c, axis): 
     for k in range(8): add('castles' if c[0] < 300 or c[0] > 1480 else 'bridge deck', 'lifebuoys', 'redlead' if k % 2 else 'white', ring(c, 3.3, .95, 3 if k % 2 == 0 else 1, (k//2*math.pi/2+(0 if k % 2 == 0 else 1.17), k//2*math.pi/2+(1.17 if k % 2 == 0 else 1.571)), axis))
 for s in (1, -1): buoy((830, s*31.9, 192), 'y'); buoy((870, s*31.9, 192), 'y'); buoy((257.8, s*24, 163), 'x'); buoy((1486, s*26, fc_deck(1487)+4), 'x')
-# red mouths of the cowls: a lining just inside build.cowl's last rings
-def mouth(x, y, ztop, face, r=3.5):
-    R = 6.6; zc = ztop-R; rg = []
-    for k in range(3, 9): t = k/8; a = t*math.pi/2; c = np.array([x+face*(1-math.cos(a))*5.5, y, zc-4+math.sin(a)*5.5+t*1.2]); rr = (r+(R-r)*t**1.3)*(.955 if k < 8 else .995); u = np.array([face*math.cos(a), 0, -math.sin(a)]); rg.append([c+rr*(math.cos(q)*u+math.sin(q)*np.array([0, 1, 0])) for q in np.linspace(0, 2*math.pi, 20, endpoint=False)])
-    V = np.array(rg).reshape(-1, 3); F = []
-    for i in range(5):
-        for j in range(20): p, q = 20*i+j, 20*i+(j+1) % 20; F += [(p, q, p+20), (q, q+20, p+20)]
-    add('fittings', 'ventilator mouths', 'redlead', trimesh.Trimesh(V, F, process=False))
-for x in (734.4, 766.0):
-    for y in (25.8, -25.8): mouth(x, y, 199.5, 1)
-for y in (11.9, -12.3): mouth(138, y, 176.3, -1)
+# red throats of the cowls, going down into the dark
+for lining, dark in B.COWLS: add('fittings', 'ventilator mouths', 'redlead', lining); add('fittings', 'ventilator shafts', 'black', dark)
 # skid beams carry the after pair, which hang outboard of the boat deck
 add('boats', 'boat skids', 'white', *[bb(x-1.1, x+1.1, s*46.5, s*76, 159.4, 161.6) for x in (BOATS[0][0]+20, BOATS[0][1]-20) for s in (1, -1)])
 # boats: canvas covers over a ridge, chocks, gripes, oars lashed outboard

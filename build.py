@@ -112,7 +112,7 @@ def outline(z, inset=0.0, xmin=None, xmax=None):
 
 # ---------------------------------------------------------------- mesh helpers
 parts = {}
-nav = {'stairs': [], 'ladders': [], 'lamps': [], 'cameras': [], 'wires': []}                      # for walking: see make.py
+nav = {'swings': [], 'stairs': [], 'ladders': [], 'lamps': [], 'cameras': [], 'wires': []}                      # for walking: see make.py
 def add(layer, name, mat, *meshes):
     ms = [m for m in meshes if m is not None and len(m.faces)]
     parts.setdefault((layer, name, mat), []).extend(ms)
@@ -263,7 +263,7 @@ tween_z = lambda x: tween_aft(x) if x < 710 else KEEL-2254.4
 main_hatches = [(272.2, 400.1), (438.3, 566.2), (942.3, 1070.3), (1111.9, 1239.8), (1277.0, 1404.9)]
 tween_hatches = main_hatches                                              # drawn a third shorter; cargo has to drop straight through both
 HW = 41.2
-cut = [sbox(a, -HW, b, HW) for a, b in main_hatches] + [sbox(1442.9, -12.6, 1468.1, 12.6), sbox(727.9, -18.8, 752.8, 18.8), sbox(202.9, -5.4, 228, 5.4),
+cut = [sbox(a, -HW, b, HW) for a, b in main_hatches] + [sbox(1442.9, -12.6, 1468.1, 12.6), sbox(727.9, -18.8, 752.8, 18.8), sbox(202.9, -5.4, 222, 5.4),
        LineString([(826.2, 0), (826.21, 0)]).buffer(10.2)]
 add('main deck', 'main deck', 'deck', prism(outline(139, .3).difference(unary_union(cut)), 138.2, 139))
 for a, b in main_hatches:
@@ -334,6 +334,13 @@ def segs(view, region):
             if i[0] == 'l': yield [(i[1].x, i[1].y), (i[2].x, i[2].y)]
             elif i[0] == 'c': yield [tuple(p) for p in bez([(q.x, q.y) for q in i[1:]], 6)]
             elif i[0] == 're': q = i[1]; yield [(q.x0, q.y0), (q.x1, q.y0), (q.x1, q.y1), (q.x0, q.y1), (q.x0, q.y0)]
+def swing(gates, dl, z):
+    """Each leaf's sweep, as the drawing dots it: hinge, tip of the open leaf, far jamb."""
+    for h, j in gates:
+        for d in dl:
+            a, b = np.array(d.coords[0]), np.array(d.coords[-1])
+            for p, t in ((a, b), (b, a)):
+                if np.linalg.norm(p-h) < 1.2: nav['swings'].append([float(q) for q in (*p, *t, *j, z)])
 def is_door(p):
     (a, b), (c, d) = p[0], p[-1]; dx, dy = abs(a-c), abs(b-d)
     return len(p) == 2 and 6.5 < math.hypot(dx, dy) < 12.5 and abs(dx-dy) < .06*max(dx, dy)
@@ -453,17 +460,17 @@ for s_ in (1, -1):                                                       # chain
 sx = 826.3
 ann = LineString([(sx, 0), (sx+.01, 0)]).buffer(10, 24)
 add('stack', 'stack', 'stack', prism(ann.difference(ann.buffer(-.8)), KEEL-2254.6, 273), rod((sx, 0, KEEL-2254.6), (sx, 0, 275.3), 6.3, 28), rod((sx, 0, 275.3), (sx, 0, 276), 16.15, 36))
+COWLS = []                                                            # the throat of each, for its red lining
 def cowl(x, y, z0, ztop, face, r=3.5):
-    R = 6.6; zc = ztop-R; pts = [(x, y, z0), (x, y, zc-4)]
-    out = [rod(pts[0], pts[1], r, 18)]; ring = []
-    for k in range(9):                                               # quarter bend, flaring to the mouth
-        t = k/8; a = t*math.pi/2; c = np.array([x+face*(1-math.cos(a))*5.5, y, zc-4+math.sin(a)*5.5+t*1.2]); rr = r+(R-r)*t**1.3
-        u = np.array([math.cos(a)*1.0, 0, -math.sin(a)*face]) * (1 if face > 0 else 1); u = np.array([face*math.cos(a), 0, -math.sin(a)])
-        ring.append([c+rr*(math.cos(q)*u+math.sin(q)*np.array([0, 1, 0])) for q in np.linspace(0, 2*math.pi, 20, endpoint=False)])
-    V = np.array(ring).reshape(-1, 3); F = []
-    for i in range(8):
-        for j in range(20): p, q = 20*i+j, 20*i+(j+1) % 20; F += [(p, q, p+20), (q, q+20, p+20)]
-    m = trimesh.Trimesh(V, F); back = m.copy(); back.invert(); return out+[m, back]
+    """An open horn: straight stem, an easy bend that never pinches, then the flare to a rolled lip."""
+    R, B = 6.6, 7.2; zc = ztop-R; path = [((x, y, z), 0., r) for z in (z0, zc-B-6, zc-B)]
+    path += [((x+face*B*(1-math.cos(a)), y, zc-B+B*math.sin(a)), a, r+1.3*(a/(math.pi/2))**1.5) for a in np.linspace(0, math.pi/2, 13)[1:]]
+    path += [((x+face*(B+d), y, zc), math.pi/2, r+1.3+(R-r-1.3)*(d/3.4)**1.7) for d in (.9, 1.8, 2.6, 3.4)]
+    def skin(rows, t):
+        V = np.array([[np.array(c)+(q-t)*(math.cos(w)*np.array((face*math.cos(a), 0, -math.sin(a)))+math.sin(w)*np.array((0, 1, 0))) for w in np.linspace(0, 2*math.pi, 28, endpoint=False)] for c, a, q in rows]).reshape(-1, 3)
+        m = trimesh.Trimesh(V, [f for i in range(len(rows)-1) for j in range(28) for p, q in [(28*i+j, 28*i+(j+1) % 28)] for f in ((p, q, p+28), (q, q+28, p+28))], process=False); return m
+    lip = trimesh.creation.torus(R-.12, .3, major_sections=28, minor_sections=8); lip.apply_transform(trimesh.transformations.rotation_matrix(math.pi/2, (0, 1, 0))); lip.apply_translation(path[-1][0])
+    out = skin(path, 0); lining = skin(path[1:], .28); lining.invert(); COWLS.append((lining, rod((x, y, zc-B-5.9), (x, y, zc-B-5.5), r-.3, 20))); return [out, lip]
 for x, y in ((734.4, 25.8), (766.0, 25.8), (734.4, -25.8), (766.0, -25.8)): add('fittings', 'cowl ventilators', 'buff', *cowl(x, y, 162, 199.5, 1))
 for y in (11.9, -12.3): add('fittings', 'cowl ventilators', 'buff', *cowl(138, y, 139, 176.3, -1))
 for x, y, q in ((847.4, 50, 2.8), (847.4, -48, 2.8), (790, 30, 1.9), (790, -30.6, 1.9)):
