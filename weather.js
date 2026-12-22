@@ -218,7 +218,7 @@ export function createWeather(kit) {
 
   // The air itself: snow curtains, rain shafts and fog banks. Nested shells round the camera, each standing for the slice of
   // air about its distance and hidden by whatever is nearer. The distance is shaken a little from pixel to pixel, so where
-  // a shell meets the ship or the sea there is a soft grain instead of a line. They crowd together about the ship's distance.
+  // a shell meets the ship there is a soft grain instead of a line; at the sea each slice is simply cut short. They crowd together about the ship's distance.
   const SHELLS = 14, FIRST = 15, LAST = 720, edges = {value: new Float32Array(SHELLS + 1)}, thick = {...sky, ...air, uFlake: flakeCol, uSnow: {value: 0}, uRain: {value: 0}, uBank: {value: 0}, uSlant: {value: new T.Vector2()}, uFrame: {value: 0}, uLit: {value: .8}};
   function shells(order) {
     const g = new T.InstancedBufferGeometry(); g.setAttribute('position', screen.attributes.position); const top = {value: 0};
@@ -227,8 +227,9 @@ export function createWeather(kit) {
       fragmentShader: SKY + ROOF + /* glsl */`
         uniform mat4 projectionMatrix; uniform vec3 uFlake; uniform float uSnow, uRain, uBank; uniform vec2 uSlant; uniform float uFrame, uLit; varying vec3 vRay; flat varying vec2 vE;
         void main(){
-          float vR = sqrt(vE.x * vE.y), len = length(vRay); vec3 d = vRay / len, p = cameraPosition + d * vR; float y = p.y - ${LEVEL.toFixed(2)};
-          float shake = fract(52.9829189 * fract(dot(gl_FragCoord.xy + vR * 7.3 + uFrame * 5.588238, vec2(.06711056, .00583715)))), z = mix(vE.x, vE.y, shake) / len; gl_FragDepth = clamp(.5 + .5 * (projectionMatrix[3][2] - projectionMatrix[2][2] * z) / z, 0., 1.);
+          float len = length(vRay); vec3 d = vRay / len; float high = cameraPosition.y - ${(LEVEL + 2.5).toFixed(2)}, sea = high > 0. && d.y < -1e-4 ? high / -d.y : 1e6, end = min(vE.y, sea); if (end <= vE.x) discard;   // the slice stops at the water
+          float vR = min(sqrt(vE.x * vE.y), end); vec3 p = cameraPosition + d * vR; float y = p.y - ${LEVEL.toFixed(2)};
+          float shake = fract(52.9829189 * fract(dot(gl_FragCoord.xy + vR * 7.3 + uFrame * 5.588238, vec2(.06711056, .00583715)))), z = mix(vE.x, end, shake) / len; gl_FragDepth = clamp(.5 + .5 * (projectionMatrix[3][2] - projectionMatrix[2][2] * z) / z, 0., 1.);
           if (y < -6. || y > 260. || (vR < 150. && open(p) < .5)) discard;
           vec3 q = downwind(p); float gust = squall(p.xz), snow = 0., rain = 0., bank = 0., lit = .5;
           if (uSnow > 1e-5) {  // sheets combed out along the wind
@@ -240,7 +241,7 @@ export function createWeather(kit) {
           if (uBank > 1e-5) {  // banks: they lie on the water, with ragged tops
             float a = texture2D(uTex, q.xz * vec2(14., 22.) / 4096.).b, b = texture2D(uTex, (q.xz * vec2(64., 88.) + q.y * 40.) / 4096. + .2).b, n = a * .68 + b * .32, h = 5. + 52. * smoothstep(.34, .8, n);
             bank = uBank * smoothstep(.36, .68, n) * smoothstep(h, h * .3, y) * 2.2 + uBank * .10 * exp(-max(y, 0.) / 30.); lit = smoothstep(.36, .8, n); }
-          float sum = snow + rain + bank, k = vR * uDens; k = 1. - exp(-k * k); float a = 1. - exp(-sum * (vE.y - vE.x)); if (a < .003) discard;
+          float sum = snow + rain + bank, k = vR * uDens; k = 1. - exp(-k * k); float a = 1. - exp(-sum * (end - vE.x)); if (a < .003) discard;
           vec3 h = haze(d), c = (mix(h * .80, uFlake * uLit, lit) * snow + h * .97 * rain + mix(h, uHaze, .5) * mix(.90, 1.10, lit) * bank) / sum; gl_FragColor = vec4(mix(c, h, k * .8), a * smoothstep(.0, .05, 1. - k * .7)); ${OUT} }`}));
     m.frustumCulled = false; m.renderOrder = order; m.visible = false; group.add(m); return {m, g, top};
   }
@@ -307,8 +308,9 @@ export function createWeather(kit) {
     const hi = table([[-16, 1.0], [-8, 1.0], [-2, 1.05], [6, 1.25], [20, 1.55], [45, 1.7]], a)[0] * mix(1, 1.12, dull) * mix(1, .85, smooth(16, 26, weather.wind)), hc = sky.uZen.value.clone().multiplyScalar(1 - dull).addScaledVector(sky.uHaze.value, .55 + dull), mx = Math.max(hc.x, hc.y, hc.z); hemi.intensity = hi * mix(1, .8, storm); hemi.color.setRGB(hc.x / mx, hc.y / mx, hc.z / mx).lerp(new T.Color(1, 1, 1), .35);
     hemi.groundColor.setRGB(.24, .29, .31); light = lum(sky.uHaze.value); shared.uAmb.value.copy(sky.uHaze.value).multiplyScalar(.85 + .5 * night).addScaledVector(sky.uZen.value, .15); shared.uDeep.value.set(.024, .058, .056).multiplyScalar(light * 1.05 + .035);
     // Part of what shortens the view is in the shells, where it comes and goes; the rest is even.
-    const w = weather, blow = smooth(8, 20, w.wind), lift = Math.max(smooth(.1, .8, w.snow), smooth(.2, .8, w.fog)); shared.uDens.value = 1.55 / w.visibility * mix(1, mix(.42, .5, smooth(.1, .8, w.snow)), lift);
-    thick.uSnow.value = smooth(.05, 1, w.snow) * mix(.0085, .0055 * breath, blow); thick.uRain.value = w.rain * .0021; thick.uBank.value = smooth(.35, .95, f * (1 - w.snow)) * .013;
+    // Seen from farther off than the ship is long, the air thins, or a narrow screen that has to stand well back would lose her.
+    const back = Math.min(1, 165 / Math.max(1, camera.position.length())), w = weather, blow = smooth(8, 20, w.wind), lift = Math.max(smooth(.1, .8, w.snow), smooth(.2, .8, w.fog)); shared.uDens.value = 1.55 / w.visibility * mix(1, mix(.42, .5, smooth(.1, .8, w.snow)), lift) * back;
+    thick.uSnow.value = smooth(.05, 1, w.snow) * mix(.0085, .0055 * breath, blow) * back; thick.uRain.value = w.rain * .0021; thick.uBank.value = smooth(.35, .95, f * (1 - w.snow)) * .013;
     flakeCol.value.copy(shared.uAmb.value).multiplyScalar(mix(1.5, 2.8, storm)).addScaledVector(sky.uSunCol.value, .06); dropCol.value.copy(shared.uAmb.value).multiplyScalar(1.45);
     air.uLamp.value = smooth(3, -7, a); sky.uAurora.value = sky.uStars.value * smooth(.6, .3, c) * (1 - f) * .9; sky.uIce.value = smooth(.5, .3, c) * smooth(34, 28, w.air) * smooth(-1, 4, a); sky.uScud.value.z = smooth(.55, .85, c) * smooth(8, 20, w.wind) * (1 - storm * .5);
   }

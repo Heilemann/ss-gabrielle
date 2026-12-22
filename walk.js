@@ -180,7 +180,7 @@ export function createWalker({camera, dom, ship, meshes, nav, ui = {}}) {
       const a = at ? toArr(at) : [9.4, 12.23 + EYE, 5.1]; let q = rules.place(a[0], a[1] - EYE, a[2], 1, .45, .45) || rules.place(a[0], a[1] - EYE, a[2], 2, .45, .45, true); const g = !q && rules.cast(a[0], a[1], a[2], 0, -1, 0, 30);
       if (g) q = rules.place(a[0], g.y, a[2], 1.6, .5, .6);
       Object.assign(p, q || rules.place(9.4, 12.23, 5.1)); Object.assign(safe, p); on = move = null; press = latch = 0; eyeY = p.y; stoop = EYE;
-      const t = target ? toArr(target) : at ? null : [60, 13.5, 3]; if (t) { const dx = t[0] - p.x, dy = t[1] - p.y - EYE, dz = t[2] - p.z; yaw = Math.atan2(-dx, -dz); pitch = clamp(Math.atan2(dy, hyp(dx, dz)), -1.2, 1.2) }
+      const t = target ? toArr(target) : at ? null : [60, 13.5, 3]; if (t) { const o = at ? a : [p.x, p.y + EYE, p.z], dx = t[0] - o[0], dy = t[1] - o[1], dz = t[2] - o[2]; yaw = Math.atan2(-dx, -dz); pitch = clamp(Math.atan2(dy, hyp(dx, dz)), -.5, .5) }
       camera.fov = 68; camera.near = .05; camera.updateProjectionMatrix(); ready = true; tick = 0; say(''); hint(); W.update(0);
     },
     exit() {
