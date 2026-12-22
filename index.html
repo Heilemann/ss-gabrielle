@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SS Gabrielle model</title>
-<meta name="claude:search" content="An explorable 3D model of the 1930s freighter SS Gabrielle under way on the Southern Ocean. Walk her decks, cabins, engine room and holds, look from dozens of camera spots, change the weather and the hour, take her out of the water as a plain model, click the rigging to set it swinging, open flat overhead plans and side sections of every deck and room, or lift the decks off for a cutaway. A ship viewer, walkthrough, weather and rigging simulation.">
+<meta name="claude:search" content="An explorable 3D model of the 1930s freighter SS Gabrielle under way on the Southern Ocean. Walk her decks, cabins, engine room and holds, look from dozens of camera spots, change the weather and the hour, take her out of the water as a plain model, click the rigging to set it swinging, open white-on-blue blueprint plans and side sections of every deck and room, or lift the decks off for a cutaway. A ship viewer, walkthrough, weather and rigging simulation.">
 <link href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Courier+Prime:wght@400;700&family=Cutive&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--blue:#233a8a;--deep:#1a2c6e;--soft:#c3cff5}
@@ -17,7 +17,12 @@ h1{font:400 clamp(24px,3.4vw,34px)/1.05 "American Typewriter",Cutive,serif;margi
 header p{margin:0}
 #part{left:16px;right:16px;bottom:78px;text-align:center;transition:opacity .4s}
 #labels span{position:absolute;left:0;top:0;font:15px/1 "Architects Daughter",cursive;white-space:nowrap;pointer-events:none;text-shadow:0 0 4px var(--deep),0 0 4px var(--deep),0 0 7px var(--deep);will-change:transform}
-#fade{position:absolute;inset:0;background:#0a1230;opacity:0;pointer-events:none;transition:opacity .16s}
+#fade{position:absolute;inset:0;background:#0a1230;opacity:0;pointer-events:none;transition:opacity .32s ease-in-out}
+#was{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none}
+button,select{transition:background-color .25s,color .25s}
+.panel,#parts{animation:rise .4s cubic-bezier(.2,.7,.2,1)}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 #load{position:absolute;inset:0;display:grid;place-items:center;background:var(--blue);color:var(--soft);z-index:3}
 form{position:absolute;z-index:2;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px)}
 .strip{display:flex;background:var(--deep)}
@@ -47,6 +52,7 @@ body.walk :is(form,h1,#part){display:none}
 </head><body>
 <main id="stage">
   <canvas id="c" tabindex="0" aria-label="3D model of the SS Gabrielle at sea. Drag to look, scroll to zoom."></canvas>
+  <canvas id="was" aria-hidden="true"></canvas>
   <div id="fade"></div>
   <header><h1>SS Gabrielle</h1><p id="wx"></p></header>
   <div id="labels" aria-hidden="true"></div>
@@ -72,8 +78,9 @@ body.walk :is(form,h1,#part){display:none}
     <button type="button" id="walk">Walk</button>
     <div class="cam"><button type="button" id="prev" aria-label="Previous view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><select id="spot" aria-label="Camera"></select><select id="plan" aria-label="Plan" hidden></select><button type="button" id="next" aria-label="Next view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>
     <button type="button" id="model" aria-pressed="false">Model</button>
-    <button type="button" id="plans" aria-pressed="false">Plans</button>
+    <button type="button" id="plans" aria-pressed="false">Blueprint</button>
     <button type="button" id="side" aria-pressed="false" hidden>Side</button>
+    <button type="button" id="color" aria-pressed="false" hidden>Color</button>
     <button type="button" data-p="weatherP" aria-expanded="false" aria-controls="weatherP">Weather</button>
     <button type="button" data-p="cutP" aria-expanded="false" aria-controls="cutP">Cutaway</button>
   </div>

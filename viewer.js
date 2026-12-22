@@ -27,7 +27,7 @@ let ratio = Math.min(devicePixelRatio, 2); gl.setPixelRatio(ratio);
 gl.localClippingEnabled = true; gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap; gl.shadowMap.autoUpdate = false; gl.toneMapping = T.ACESFilmicToneMapping;
 const scene = new T.Scene(), ship = new T.Group(); scene.background = BLUE; scene.add(ship);
 const cam = new T.PerspectiveCamera(28, 1, .5, 6000), orbit = new OrbitControls(cam, canvas), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-orbit.enableDamping = !calm; orbit.dampingFactor = .12; orbit.minDistance = 4; orbit.maxDistance = 700; orbit.zoomToCursor = true;
+orbit.enableDamping = !calm; orbit.dampingFactor = .07; orbit.minDistance = 4; orbit.maxDistance = 700; orbit.zoomToCursor = true;
 
 // Drawing-board light, used when the sea is off.
 const yard = new T.Group(); scene.add(yard);
@@ -40,6 +40,14 @@ const LAMPS = Array.from({length: 6}, () => { const l = new T.PointLight(0xffcf9
 
 const cutS = new T.Plane(new T.Vector3(0, 0, -1), 99), cutB = new T.Plane(new T.Vector3(-1, 0, 0), 99), cutT = new T.Plane(new T.Vector3(0, -1, 0), 99), clip = [cutS.clone(), cutB.clone(), cutT.clone()];
 const ink = new T.LineBasicMaterial({color: 0xffffff, transparent: true, opacity: .8, clippingPlanes: clip});
+// Blueprint: flat blue between the lines, and where a wall is cut through, the inside of it shows pale, as on a drawing.
+const faint = ink.clone(); faint.opacity = .34; faint.clippingPlanes = clip;
+const flat = new T.MeshBasicMaterial({color: BLUE, side: T.DoubleSide, clippingPlanes: clip, polygonOffset: true, polygonOffsetFactor: .6, polygonOffsetUnits: 1});
+const cut = flat.clone(); cut.clippingPlanes = clip; cut.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'if (!gl_FrontFacing) outgoingLight = mix(diffuse, vec3(.78, .85, 1.), .42);\n#include <opaque_fragment>') };
+// Round things have no edges to draw, so each part also gets a rim: its far side, swollen by a pixel, peeping out from behind.
+const uPx = {value: new T.Vector2()}, uBlue = {value: 0}, rims = [.82, .36].map(k => { const m = new T.MeshBasicMaterial({color: BLUE.clone().lerp(new T.Color(1, 1, 1), k), side: T.BackSide, clippingPlanes: clip, polygonOffset: true, polygonOffsetFactor: 2.5, polygonOffsetUnits: 12});   // set back, so a part cut open does not fill with it
+  m.onBeforeCompile = s => { s.uniforms.uPx = uPx; s.vertexShader = 'uniform vec2 uPx;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvec2 rim = (normalMatrix * normal).xy; gl_Position.xy += rim / max(length(rim), 1e-4) * uPx * gl_Position.w;') }; return m });
+const floats = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(-72, 7.187, 9), new T.Vector3(72, 7.187, 9)]), new T.LineDashedMaterial({color: 0xffffff, dashSize: .9, gapSize: .6})); floats.computeLineDistances(); floats.visible = false; ship.add(floats);
 const paper = new T.MeshLambertMaterial({color: 0x2f4bab, side: T.DoubleSide, clippingPlanes: clip, polygonOffset: true, polygonOffsetFactor: .6, polygonOffsetUnits: 1});
 
 const meshes = []; let nav = {cameras: [], lamps: [], drawn: []}, labels = [], drawn = new Set(), picked = null, dirty = true, fly = null, sea = null, wires = null, walker = null, drive = null;
@@ -47,29 +55,38 @@ let spot = null;                                                       // standi
 let inside = 0, roofed = false, shadowKey = '';
 const draw = () => { dirty = true }; orbit.addEventListener('change', draw);
 const level = () => LEVELS.find(l => l[0] === (plan ? plan.side ? 'whole' : plan.deck[0] : $('deck').value));
-const lines = () => $('drawing').checked && !plan, wet = () => sea && $('atsea').checked && !lines() && !dry && !plan;
+const lines = () => plan ? !plan.color : $('drawing').checked, wet = () => sea && $('atsea').checked && !lines() && !dry && !plan;
 let plan = null;                                                       // the overhead plan on show: {deck, room, back}
 let dry = false;                                                       // looking at the hull from under water: the sea is lifted away
 
+const outline = m => { if (m.userData.e) return; m.userData.e = new T.LineSegments(new T.EdgesGeometry(m.geometry, m.userData.drawn ? 28 : 40), m.userData.drawn ? ink : faint); m.userData.e.visible = false; m.add(m.userData.e);
+  const r = m.userData.r = new T.Mesh(m.geometry, rims[m.userData.drawn ? 0 : 1]); r.visible = false; m.add(r) };
+/** Hold the picture as it is, and let it melt into the next one. Call it just before a change. */
+function blend(ms = 750) {
+  if (calm || !meshes.length || !$('load').hidden) return; const o = $('was'); if (o.width !== canvas.width || o.height !== canvas.height) { o.width = canvas.width; o.height = canvas.height }
+  gl.render(scene, cam); o.getContext('2d').drawImage(canvas, 0, 0); o.getAnimations().forEach(a => a.cancel()); o.animate([{opacity: 1}, {opacity: 0}], {duration: ms, easing: 'cubic-bezier(.45,0,.3,1)'});
+  $('labels').animate([{opacity: 0}, {opacity: 0, offset: .35}, {opacity: 1}], {duration: ms * 1.3, easing: 'ease-out'});
+}
 function apply() {
   const hid = above.slice(0, level()[2]).flat(), ln = lines(); if (plan && !plan.side) hid.push('rigging'); cutT.constant = plan && !plan.side ? plan.deck[2] : 99;
   cutS.constant = plan?.side ? plan.slice : plan || $('cutSide').value === '0' ? 99 : 7.6 - 15 * $('cutSide').value / 100; cutB.constant = plan || $('cutBow').value === '0' ? 99 : 67 - 133 * $('cutBow').value / 100;
   const away = $('atsea').checked && !ln ? /, lowered/ : /, stowed/;                 // the side ladder is hoisted in for sea
+  const blue = plan && ln, near = plan && (plan.room || plan.at || plan.part != null || plan.deck[5] && !plan.side); floats.visible = !!(blue && plan.side);
   for (const m of meshes) {
-    const n = m.userData.n; m.visible = !hid.some(h => n.startsWith(h)) && !(ln && !m.userData.drawn) && !away.test(n);
-    if (ln && m.visible && !m.userData.e) { m.userData.e = new T.LineSegments(new T.EdgesGeometry(m.geometry, 28), ink); m.add(m.userData.e) }
-    if (m.userData.e) m.userData.e.visible = ln;
-    m.material = ln ? paper : m.userData.m;
+    const n = m.userData.n; m.visible = !hid.some(h => n.startsWith(h)) && !(ln && !m.userData.drawn && !near) && !away.test(n);
+    if (ln && m.visible) outline(m);
+    if (m.userData.e) { m.userData.e.visible = ln; m.userData.r.visible = !!blue }
+    m.material = blue ? !plan.side && /walls|bulkheads/.test(n) ? cut : flat : ln ? paper : m.userData.m;
   }
   gl.toneMapping = ln ? T.NoToneMapping : T.ACESFilmicToneMapping; paper.needsUpdate = true;
-  if (wires) { wires.setVisible(!ln); wires.setHidden(hid) } gl.shadowMap.enabled = !ln; ground();
+  if (wires) { wires.setVisible(!ln || !!plan?.side); wires.setHidden(hid); uBlue.value = blue ? 1 : 0; wires.materials[1].visible = !blue; } gl.shadowMap.enabled = !ln; ground();
   const k = level()[0]; for (const l of labels) l.on = (plan?.side ? !SKIP.test(l.n) && (l.p.z > plan.slice - 3 || /tween|holds/.test(l.k)) && (plan.slice < 90 || l.k === 'whole') : plan ? !/^(Superstructure|Bridge deck)$/.test(l.n) : $('labelsOn').checked) && (l.k === k || !!plan?.side); gl.shadowMap.needsUpdate = true; draw();
 }
 function ground() {
   const w = !!wet(); if (ground.was !== w) { ground.was = w; sea?.setVisible(w); if (!w) scene.background = BLUE; yard.visible = !w; gl.shadowMap.needsUpdate = true }
   yard.key.position.set(...plan?.side ? [12, 45, 95] : plan ? [6, 100, 5] : [60, 90, 70]);
   const plain = !$('atsea').checked; $('wx').hidden = !w; $('model').setAttribute('aria-pressed', plain); document.querySelector('[data-p=weatherP]').hidden = plain || !!plan;
-  $('model').hidden = document.querySelector('[data-p=cutP]').hidden = $('spot').hidden = !!plan; $('plan').hidden = $('side').hidden = !plan; $('side').setAttribute('aria-pressed', !!plan?.side); $('plans').setAttribute('aria-pressed', !!plan);
+  $('model').hidden = document.querySelector('[data-p=cutP]').hidden = $('spot').hidden = !!plan; $('plan').hidden = $('side').hidden = $('color').hidden = !plan; $('side').setAttribute('aria-pressed', !!plan?.side); $('plans').setAttribute('aria-pressed', !!plan);
 }
 
 // ---- outside views
@@ -92,7 +109,7 @@ function glide(to, tgt, f0, now, flat) {
   const s0 = new T.Spherical().setFromVector3(cam.position.clone().sub(orbit.target)), s1 = new T.Spherical().setFromVector3(to.clone().sub(tgt));
   s1.theta = s0.theta + Math.atan2(Math.sin(s1.theta - s0.theta), Math.cos(s1.theta - s0.theta));
   const turn = Math.abs(s1.theta - s0.theta), far = cam.position.distanceTo(to), wide = flat ? 0 : Math.max(0, 95 - Math.min(s0.radius, s1.radius)) * Math.min(1, turn / 1.6 + orbit.target.distanceTo(tgt) / 90);
-  fly = {t: performance.now(), ms: 700 + Math.min(700, far * 5), s0, s1, a: orbit.target.clone(), b: tgt.clone(), f0, f1: cam.fov, wide, low: Math.min(cam.position.y, to.y)}; cam.fov = f0;
+  fly = {t: performance.now(), ms: flat ? 1100 : 1200 + Math.min(1100, far * 7), s0, s1, a: orbit.target.clone(), b: tgt.clone(), f0, f1: cam.fov, wide, low: flat ? -1e9 : Math.min(cam.position.y, to.y)}; cam.fov = f0;
 }
 
 // ---- camera spots: those outside circle the ship, those aboard stand on her and move with her
@@ -103,13 +120,14 @@ function stand(c) {
 }
 function take(i, now) {
   const c = nav.cameras[i]; if (!c) return; $('spot').value = i; fly = null; roofed = null; const was = !spot && !walker?.active, out = !!(c.view || c.group === 'Outside' || c.orbit), go = () => {
+    if (!was && !out && !now) blend(600);
     if (level()[2]) { $('deck').value = 'whole'; apply() }
     if (c.view) { goto(c.view, now || !was); $('spot').value = i; $('fade').style.opacity = 0; return }
     const cut = String(c.cut || 0); if ($('cutSide').value !== cut || $('cutBow').value !== '0') { $('cutSide').value = cut; $('cutBow').value = 0; apply() }
     if (c.group === 'Outside' || c.orbit) { const f0 = cam.fov, tgt = V3(c.target); spot = null; orbit.enabled = true; cam.fov = c.fov; glide(V3(c.eye).sub(tgt).multiplyScalar(Math.max(1, 1.5 / cam.aspect)).add(tgt), tgt, f0, now || !was); size() } else stand(c);
     $('part').textContent = ''; $('fade').style.opacity = 0; draw() };
   if (now || calm || was === out) return go();                                      // the screen goes dark only between outside and aboard
-  $('fade').style.opacity = 1; setTimeout(go, 170);
+  $('fade').style.opacity = 1; setTimeout(go, 330);
 }
 const step = d => {
   if (plan) { const o = [...$('plan').options].filter(q => plan.room ? q.value.split('/')[1] && q.value[0] == PLANS.indexOf(plan.deck) : !q.value.split('/')[1] && (q.value[0] === 's') === ($('plan').value[0] === 's')), i = o.findIndex(q => q.value === $('plan').value); return pick(o[(i + d + o.length) % o.length].value) }
@@ -118,20 +136,23 @@ const step = d => {
 // ---- plans: straight down on one deck, with everything above it lifted off and the walls cut. The eye stands so far off
 // that nothing leans, which makes it a flat drawing. Bow to the right, or up on a tall screen.
 const FLAT = 1, HALF = Math.tan(T.MathUtils.degToRad(FLAT / 2));
-function drawPlan({deck, room, at, side = false, whole = SIDES[0], part = null}, now) {
+function drawPlan({deck, room, at, side = false, whole = SIDES[0], part = null, color = plan?.color}, now) {
   const from = plan, p = at || room?.p, slice = side ? !p ? whole[1] : /tween|holds/.test(deck[0]) && room?.n !== 'Shaft tunnel' ? Math.max(1.6, p.z + .3) : p.z + .3 : 0      // in the holds, just clear of what stands in the middle
-   , same = from?.deck === deck && from.side === side && from.slice === slice, tall = cam.aspect < 1 && !side;
+   , detail = q => !!(q?.room || q?.at || q?.part != null), same = from?.deck === deck && !!from.color === !!color && detail(from) === detail({room, at, part}) && from.side === side && from.slice === slice, tall = cam.aspect < 1 && !side;
   const parts = p ? null : PARTS[side ? 'side' : deck[0]], bit = parts?.[part];
-  const [w, h] = bit ? [bit[2], side ? 24 : 17] : p ? [deck[4], deck[4] * .62] : side ? [139, 31] : deck[5] ? [deck[5][1], 17] : [139, 21], a = tall ? [h, w] : [w, h], free = 1 - 200 / Math.max(400, stage.clientHeight);
-  const high = Math.max(a[1] / free, a[0] / cam.aspect), d = high / 2 / HALF, tgt = side ? new T.Vector3(p ? p.x : bit?.[1] ?? 0, (p ? deck[3] + {holds: 4, tween: 1.6}[deck[0]] || deck[3] + 1.1 : bit ? 11 : 13) - high * .05, p ? p.z : 0) : new T.Vector3(p ? p.x : bit?.[1] ?? deck[5]?.[0] ?? 0, deck[3], p ? p.z : 0); if (tall) tgt.x -= high * .05; else if (!side) tgt.z += high * .05;
+  const [w, h] = bit ? [bit[2], side ? 24 : 17] : p ? [deck[4], deck[4] * .62] : side ? [139, 31] : deck[5] ? [deck[5][1], 17] : [139, 21], a = tall ? [h, w] : [w, h], free = 1 - (tall ? 260 : 200) / Math.max(400, stage.clientHeight);
+  const high = Math.max(a[1] / free, a[0] / cam.aspect), d = high / 2 / HALF, tgt = side ? new T.Vector3(p ? p.x : bit?.[1] ?? 0, (p ? deck[3] + {holds: 4, tween: 1.6}[deck[0]] || deck[3] + 1.1 : bit ? 11 : 13) - high * .05, p ? p.z : 0) : new T.Vector3(p ? p.x : bit?.[1] ?? deck[5]?.[0] ?? 0, deck[3], p ? p.z : 0); if (tall) tgt.x -= high * .075; else if (!side) tgt.z += high * .05;
+  if (!same && !now) blend(from ? 750 : 900);
   if (!from) { ship.userData.back = {spot: $('spot').value, eye: spot && {...spot}, cam: cam.position.clone(), tgt: orbit.target.clone(), fov: cam.fov} }
-  plan = {deck, room, at, side, slice, whole, part, back: ship.userData.back}; fly = null; spot = null; cam.fov = FLAT; roofed = null; orbit.enabled = true; orbit.enableRotate = false; orbit.minDistance = 3 / HALF; orbit.maxDistance = 200 / HALF; orbit.mouseButtons.LEFT = T.MOUSE.PAN; orbit.touches.ONE = T.TOUCH.PAN;
+  plan = {deck, room, at, side, slice, whole, part, color, back: ship.userData.back}; fly = null; spot = null; cam.fov = FLAT; roofed = null; orbit.enabled = true; orbit.enableRotate = false; orbit.minDistance = 3 / HALF; orbit.maxDistance = 200 / HALF; orbit.mouseButtons.LEFT = T.MOUSE.PAN; orbit.touches.ONE = T.TOUCH.PAN;
   $('plan').value = side && !p ? `s${SIDES.indexOf(whole)}/` : `${PLANS.indexOf(deck)}/${room ? labels.indexOf(room) : ''}`; $('part').textContent = ''; if (!same) apply();
   const bar = $('parts'); bar.hidden = !parts; bar.replaceChildren(...(parts ? [['Whole ship'], ...parts] : []).map(([n], i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.setAttribute('aria-pressed', i ? part === i - 1 : !bit); b.onclick = () => { drawPlan({...plan, part: i ? i - 1 : null}); bar.children[i].focus() }; return b }));
-  document.body.classList.add('plan'); const e = 1e-6 * d; glide(tgt.clone().add(side ? new T.Vector3(0, 0, d) : tall ? new T.Vector3(-e, d, 0) : new T.Vector3(0, d, e)), tgt, FLAT, now || !from || from.side !== side || !same && !side, true); size();
+  document.body.classList.add('plan'); $('color').setAttribute('aria-pressed', !!color);
+  const off = side ? new T.Vector3(0, 1e-6 * d, d) : tall ? new T.Vector3(-1e-6 * d, d, 0) : new T.Vector3(0, d, 1e-6 * d);
+  if (!from) { orbit.target.copy(tgt); cam.position.copy(tgt).addScaledVector(off, 1.18) } glide(tgt.clone().add(off), tgt, FLAT, now, true); size();
 }
 function leavePlan() {
-  if (!plan) return; const b = plan.back; plan = null; $('parts').hidden = true; document.body.classList.remove('plan'); fly = null; orbit.enableRotate = true; orbit.minDistance = 4; orbit.maxDistance = 700; orbit.mouseButtons.LEFT = T.MOUSE.ROTATE; orbit.touches.ONE = T.TOUCH.ROTATE;
+  if (!plan) return; blend(900); const b = plan.back; plan = null; $('parts').hidden = true; document.body.classList.remove('plan'); fly = null; orbit.enableRotate = true; orbit.minDistance = 4; orbit.maxDistance = 700; orbit.mouseButtons.LEFT = T.MOUSE.ROTATE; orbit.touches.ONE = T.TOUCH.ROTATE;
   $('spot').value = b.spot; cam.fov = b.fov; cam.position.copy(b.cam); orbit.target.copy(b.tgt); spot = b.eye; orbit.enabled = !spot; roofed = null; apply(); if (!spot) orbit.update(); size();
 }
 const pick = s => { const [d, r] = s.split('/'); if (d[0] === 's') return drawPlan({deck: plan?.deck || PLANS[3], side: true, whole: SIDES[d[1]], part: plan?.part}); drawPlan({deck: PLANS[d], room: r ? labels[r] : null, side: !!r && !!plan?.side, part: plan?.part}) };
@@ -140,7 +161,7 @@ function plans() {
   if (plan) return leavePlan(); panel(''); const y = spot && spot.eye.y - 1.2; drawPlan({deck: spot ? PLANS.find(q => y > q[3] - 1) || PLANS.at(-1) : PLANS[3], at: spot?.eye});
 }
 
-function size() { const r = stage.getBoundingClientRect(); if (!r.width || !r.height) return; gl.setSize(r.width, r.height, false); cam.aspect = r.width / r.height; cam.updateProjectionMatrix(); draw() }
+function size() { const r = stage.getBoundingClientRect(); if (!r.width || !r.height) return; gl.setSize(r.width, r.height, false); cam.aspect = r.width / r.height; cam.updateProjectionMatrix(); uPx.value.set(2.2 / r.width, 2.2 / r.height); draw() }
 const ro = new ResizeObserver(size); ro.observe(stage); size();
 
 // ---- labels
@@ -194,12 +215,12 @@ function tick(t) {
   if (walker?.active) { walker.update(dt); }
   else if (spot) { cam.position.copy(spot.eye).applyMatrix4(ship.matrixWorld); ql.setFromEuler(new T.Euler(spot.pitch, spot.yaw, 0, 'YXZ')); cam.quaternion.copy(ship.quaternion).multiply(ql) }
   else {
-    if (fly) { const k = Math.min(1, (t - fly.t) / fly.ms), e = k < 0 ? 0 : k * k * (3 - 2 * k), {s0, s1} = fly;
+    if (fly) { const k = Math.min(1, (t - fly.t) / fly.ms), e = k < 0 ? 0 : k * k * k * (k * (6 * k - 15) + 10), {s0, s1} = fly;
       orbit.target.lerpVectors(fly.a, fly.b, e); cam.position.setFromSphericalCoords(s0.radius + (s1.radius - s0.radius) * e + fly.wide * Math.sin(Math.PI * e), s0.phi + (s1.phi - s0.phi) * e, s0.theta + (s1.theta - s0.theta) * e).add(orbit.target); cam.position.y = Math.max(cam.position.y, fly.low); cam.fov = fly.f0 + (fly.f1 - fly.f0) * e; if (k >= 1) fly = null; dirty = true }
     orbit.update();
   }
   if (!live && !dirty) return; dirty = false;
-  const far = cam.position.length(), aboard = spot || walker?.active; cam.near = plan ? Math.max(1, Math.max(cam.position.y, cam.position.z) - 60) : aboard ? .1 : Math.max(.3, Math.min((far - 80) * .5, wet() ? Math.abs(cam.position.y - 7.2) * .5 : 1e4)); cam.far = wet() ? 42000 : far + 120; cam.updateProjectionMatrix();
+  const far = cam.position.length(), aboard = spot || walker?.active; cam.near = plan ? Math.max(1, cam.position.distanceTo(orbit.target) - 90) : aboard ? .1 : Math.max(.3, Math.min((far - 80) * .5, wet() ? Math.abs(cam.position.y - 7.2) * .5 : 1e4)); cam.far = wet() ? 42000 : far + 120; cam.updateProjectionMatrix();
   const h = sea?.hemi, i = indoors(t, dt), hi = h?.intensity, ei = scene.environmentIntensity; if (wet()) { h.intensity *= 1 - .62 * i; scene.environmentIntensity *= 1 - .75 * i }
   gl.render(scene, cam); if (wet()) { h.intensity = hi; scene.environmentIntensity = ei } place();
   // Ease the resolution down if the machine cannot keep up.
@@ -232,8 +253,8 @@ function walkFrom() {
 function walked() { document.body.classList.remove('walk'); $('part').textContent = ''; const p = ship.worldToLocal(cam.position.clone()), d = new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion).applyQuaternion(ship.quaternion.clone().invert()); stand({eye: p.toArray(), target: p.clone().add(d).toArray(), fov: 68}); $('spot').value = '' }
 $('walk').addEventListener('click', walkFrom);
 // Model: the ship on her own, out of the water, with no weather. From outside, the view steps back to show all of her.
-$('model').addEventListener('click', () => { $('atsea').checked = !$('atsea').checked; panel(''); apply(); if (!spot && !level()[2] && $('cutSide').value === '0' && $('cutBow').value === '0') take(0) });
-$('plans').addEventListener('click', plans); $('side').addEventListener('click', () => drawPlan({...plan, side: !plan.side}, true));
+$('model').addEventListener('click', () => { blend(900); $('atsea').checked = !$('atsea').checked; panel(''); apply(); if (!spot && !level()[2] && $('cutSide').value === '0' && $('cutBow').value === '0') take(0) });
+$('plans').addEventListener('click', plans); $('color').addEventListener('click', () => drawPlan({...plan, color: !plan.color})); $('side').addEventListener('click', () => drawPlan({...plan, side: !plan.side}));
 $('prev').addEventListener('click', () => step(-1)); $('next').addEventListener('click', () => step(1));
 const tabs = [...document.querySelectorAll('[data-p]')], panel = id => { for (const b of tabs) { const o = b.dataset.p === id && $(id).hidden; $(b.dataset.p).hidden = !o; b.setAttribute('aria-expanded', o) } };
 for (const b of tabs) b.addEventListener('click', () => panel(b.dataset.p));
@@ -244,7 +265,7 @@ $('f').addEventListener('input', e => {
   if (i === 'spot') take(+e.target.value); else if (i === 'plan') pick(e.target.value);
   else if (i === 'weather') { if (!sea) return; press = []; if (e.target.value === 'auto') sea.auto = true; else { sea.auto = false; sea.setWeather(e.target.value) } }
   else if (i === 'hour') sea?.setHour(+e.target.value);
-  else { if (i === 'deck' && level()[2] && (spot || dry)) goto('Quarter'); apply() }
+  else { if (i === 'deck' || i === 'drawing') blend(); if (i === 'deck' && level()[2] && (spot || dry)) goto('Quarter'); apply() }
 });
 
 const ids = ['atsea', 'labelsOn', 'drawing', 'cutSide', 'cutBow', 'hour', 'weather'];
@@ -279,10 +300,11 @@ async function start(saved) {
       for (const l of labels.filter(l => l.k === q[0] && !SKIP.test(l.n)).sort((a, b) => a.n.localeCompare(b.n, 'en', {numeric: true}))) if (!seen.has(l.n)) { seen.add(l.n); o.append(new Option(HOLDS[l.n] ? `${l.n}, ${HOLDS[l.n]}` : l.n, `${i}/${labels.indexOf(l)}`)) } return o }));
     if (S) { sea = S.createSea({scene, ship, renderer: gl, camera: cam, nav}); for (const m of meshes) sea.frost?.(m.userData.m); $('weather').append(...sea.WEATHERS.map(w => new Option(w, w))) }
     if (D) drive = D.createDrive({meshes, nav});
-    if (W) { wires = W.createWires({ship, nav}); for (const m of wires.materials) m.clippingPlanes = clip }
+    if (W) { wires = W.createWires({ship, nav}); for (const m of wires.materials) { m.clippingPlanes = clip; const f = m.onBeforeCompile, k = m.customProgramCacheKey(); m.onBeforeCompile = (s, r) => { f.call(m, s, r); s.uniforms.uBlue = uBlue; s.fragmentShader = 'uniform float uBlue;\n' + s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.80, .85, .97), uBlue);') }; m.customProgramCacheKey = () => k + '|blue' } }
     if (K) { walker = K.createWalker({camera: cam, dom: canvas, ship, meshes: meshes.filter(m => !/, lowered/.test(m.userData.n)), nav, ui: {labels: labels.map(l => ({name: l.n, layer: l.k, p: l.p})), root: stage}}); walker.onexit = walked; (window.requestIdleCallback || setTimeout)(() => walker.prepare()) } else $('walk').hidden = true;
     $('spot').value = 0; restore(saved); sea?.setHour(+$('hour').value); if (sea && $('weather').value !== 'auto') { sea.auto = false; sea.setWeather($('weather').value, true) } else if (sea) { sea.setWeather('Overcast', true); sea.auto = true }
     apply(); $('load').hidden = true;
+    { const todo = [...meshes], idle = window.requestIdleCallback || (f => setTimeout(f, 60)), next = () => { const m = todo.pop(); if (m) { outline(m); idle(next) } }; setTimeout(() => idle(next), 2500) }   // the line work, made ready a part at a time
   } catch (e) { $('load').textContent = 'The model could not be loaded. Reload the page to try again.'; console.error(e) }
 }
 requestAnimationFrame(tick);
