@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SS Gabrielle model</title>
+<meta name="claude:search" content="An explorable 3D model of the 1930s freighter SS Gabrielle under way on the Southern Ocean. Walk her decks, cabins, engine room and holds, look from dozens of camera spots, change the weather and the hour, take her out of the water as a plain model, click the rigging to set it swinging, or lift the decks off for a cutaway. A ship viewer, walkthrough, weather and rigging simulation.">
+<link href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Courier+Prime:wght@400;700&family=Cutive&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--blue:#233a8a;--deep:#1a2c6e;--soft:#c3cff5}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--blue);color:#fff;font:16px/1.4 "Courier Prime",Courier,monospace;overflow:hidden}
+main{position:absolute;inset:0;overflow:hidden}
+canvas#c{display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline:0}
+canvas#c:active{cursor:grabbing}
+header,#part{position:absolute;pointer-events:none;z-index:2;text-shadow:0 0 4px #0c1740,0 0 10px #0c1740}
+header{left:20px;top:16px;right:20px}
+h1{font:400 clamp(24px,3.4vw,34px)/1.05 "American Typewriter",Cutive,serif;margin:0 0 4px}
+header p{margin:0}
+#part{left:16px;right:16px;bottom:78px;text-align:center;transition:opacity .4s}
+#labels span{position:absolute;left:0;top:0;font:15px/1 "Architects Daughter",cursive;white-space:nowrap;pointer-events:none;text-shadow:0 0 4px var(--deep),0 0 4px var(--deep),0 0 7px var(--deep);will-change:transform}
+#fade{position:absolute;inset:0;background:#0a1230;opacity:0;pointer-events:none;transition:opacity .16s}
+#load{position:absolute;inset:0;display:grid;place-items:center;background:var(--blue);color:var(--soft);z-index:3}
+form{position:absolute;z-index:2;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px)}
+.strip{display:flex;background:var(--deep)}
+button,select{min-height:46px;padding:0 15px;background:none;border:0;color:inherit;font:inherit;cursor:pointer;white-space:nowrap;border-radius:0}
+select{background:var(--deep);text-overflow:ellipsis}
+.strip>*+*{border-left:1px solid #ffffff33}
+.cam{display:flex;flex:1 1 auto}.cam button{padding:0 9px;display:grid;place-items:center}.cam select{width:17em;padding:0 4px;text-align:center;text-align-last:center;appearance:none}
+.cam svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button:hover,select:hover{background-color:#31479a}
+button:is([aria-expanded=true],[aria-pressed=true]){background:#fff;color:var(--deep)}
+:is(button,select,input):focus-visible{outline:3px solid #9fb6ff;outline-offset:-3px}
+.panel{position:absolute;right:0;bottom:calc(100% + 8px);width:300px;max-width:100%;background:var(--deep);padding:14px 16px;display:grid;gap:10px}
+.panel p{margin:0;color:var(--soft);font-size:14px}
+.panel label{display:grid;grid-template-columns:6.2em minmax(0,1fr);align-items:center;min-height:36px}
+.panel label select{border:1px solid #ffffff66;min-height:40px;padding:0 8px}
+.panel .tick{grid-template-columns:auto 1fr;gap:10px;min-height:32px;cursor:pointer}
+input[type=checkbox]{width:19px;height:19px;margin:0;accent-color:#fff}
+input[type=range]{width:100%;height:36px;margin:0;accent-color:#fff;cursor:ew-resize}
+body:has(.panel:not([hidden])) #part{opacity:0}
+body.walk :is(form,h1,#part){display:none}
+[hidden]{display:none!important}
+@media(max-width:700px){header{left:14px;top:12px}form{width:calc(100% - 24px)}.strip{flex-wrap:wrap}.cam{flex:1 0 100%;order:-1;border-bottom:1px solid #ffffff33}.cam select{flex:1;width:auto}.strip>button{flex:1;padding:0 6px}.strip>#walk{border-left:0}#part{bottom:124px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/","three-mesh-bvh":"https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.5/build/index.module.js"}}</script>
+</head><body>
+<main id="stage">
+  <canvas id="c" tabindex="0" aria-label="3D model of the SS Gabrielle at sea. Drag to look, scroll to zoom."></canvas>
+  <div id="fade"></div>
+  <header><h1>SS Gabrielle</h1><p id="wx"></p></header>
+  <div id="labels" aria-hidden="true"></div>
+  <div id="part" role="status">Drag to look around. Click anything to name it, or a wire to swing it.</div>
+  <div id="load">Loading the ship</div>
+</main>
+<form id="f">
+  <div class="panel" id="weatherP" hidden>
+    <label>Weather<select id="weather"><option value="auto">Let it change</option></select></label>
+    <label><span>Time <output id="hourOut"></output></span><input type="range" id="hour" min="0" max="23.75" step=".25" value="10.5"></label>
+    <p id="glass"></p>
+  </div>
+  <div class="panel" id="cutP" hidden>
+    <label>Open at<select id="deck"></select></label>
+    <label>Cut side<input type="range" id="cutSide" min="0" max="100" value="0"></label>
+    <label>Cut bow<input type="range" id="cutBow" min="0" max="100" value="0"></label>
+    <label class="tick"><input type="checkbox" id="labelsOn">Room names</label>
+    <label class="tick"><input type="checkbox" id="drawing">Line drawing</label>
+  </div>
+  <input type="checkbox" id="atsea" checked hidden>
+  <div class="strip">
+    <button type="button" id="walk">Walk</button>
+    <div class="cam"><button type="button" id="prev" aria-label="Previous camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><select id="spot" aria-label="Camera"></select><button type="button" id="next" aria-label="Next camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>
+    <button type="button" id="model" aria-pressed="false">Model</button>
+    <button type="button" data-p="weatherP" aria-expanded="false" aria-controls="weatherP">Weather</button>
+    <button type="button" data-p="cutP" aria-expanded="false" aria-controls="cutP">Cutaway</button>
+  </div>
+</form>
+<script type="module" src="viewer.js"></script>
+</body></html>

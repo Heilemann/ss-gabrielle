@@ -1,0 +1,9 @@
+numpy==2.5.5
+scipy==1.18.1
+shapely==2.2.0
+trimesh==5.2.6
+manifold3d==4.0.0
+mapbox_earcut==2.1.0
+matplotlib==3.11.2
+pillow==13.0.0
+pymupdf==2.3
