@@ -9,7 +9,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 const H = 1 / 240, ITER = 3, SIDES = 5, MODES = 3, FLAGS = 'SHPW', MIN_PX = 1.15;
 // k: how hard the air pulls for the line's weight (half rho Cd d / mass per metre). damp: per second.
 const STUFF = {wire: {k: .017, damp: .5, color: 0x23252a}, manila: {k: .05, damp: .7, color: 0x9a7c4e}, copper: {k: .03, damp: .4, color: 0x5a4a3a}, cotton: {k: .09, damp: .8, color: 0xb9ae97}};
-const stuffOf = n => STUFF[/^Aerial/.test(n) ? 'copper' : /halyard|Ensign/i.test(n) ? 'cotton' : /Boat|guy$|Cargo hook/.test(n) && !/Funnel/.test(n) ? (n === 'Cargo hook' ? 'wire' : 'manila') : 'wire'];
+const stuffOf = n => STUFF[/^Aerial/.test(n) ? 'copper' : /halyard|Ensign|flag/i.test(n) ? 'cotton' : /Boat|guy$|Cargo hook/.test(n) && !/Funnel/.test(n) ? (n === 'Cargo hook' ? 'wire' : 'manila') : 'wire'];
 
 export function createWires({ship, nav}) {
   const group = new T.Group(); group.name = 'wires'; ship.add(group);
@@ -136,15 +136,16 @@ export function createWires({ship, nav}) {
   const lines = new T.Mesh(geo, rope); lines.name = 'rigging / lines'; lines.frustumCulled = false; group.add(lines);
   const size = new T.Vector2(); lines.onBeforeRender = gl => { uni.uHigh.value = gl.getSize(size).y };
 
-  // bunting: one mesh, one painted sheet. Ensign across the top half, signal flags below.
-  const cv = document.createElement('canvas'); cv.width = cv.height = 1024; const cx = cv.getContext('2d'), sheet = new T.CanvasTexture(cv); sheet.colorSpace = T.SRGBColorSpace; sheet.anisotropy = 8;
+  // bunting: one mesh, one painted sheet. Ensign across the top third, signal flags in the middle, the expedition's flag below.
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 1536; const cx = cv.getContext('2d'), sheet = new T.CanvasTexture(cv); sheet.colorSpace = T.SRGBColorSpace; sheet.anisotropy = 8;
   const box = (c, a, b, e, f) => { cx.fillStyle = c; cx.fillRect(a, b, e, f) }, Q = 256, Y = '#d9a92c', BL = '#23366f', WH = '#e4dfcf', RD = '#a32a2a';
   box('#8d3a3a', 0, 0, 1024, 512); box(WH, 0, 512, Q, Q); box(BL, 80, 592, 96, 96); box(WH, Q, 512, Q / 2, Q); box(RD, Q * 1.5, 512, Q / 2, Q);
   box(BL, 2 * Q, 512, Q, Q); box(WH, 2 * Q + 85, 597, 86, 86); box(BL, 3 * Q, 512, Q, Q); box(WH, 3 * Q + 48, 560, 160, 160); box(RD, 3 * Q + 98, 610, 60, 60);
   const im = new Image(); im.onload = () => { cx.drawImage(im, 0, 0, 1024, 512); sheet.needsUpdate = true }; im.src = 'textures/ensign.jpg';
+  const ex = new Image(); ex.onload = () => { cx.drawImage(ex, 0, 1024, 1024, 512); sheet.needsUpdate = true }; ex.src = 'textures/expedition.jpg'; box(BL, 0, 1024, 1024, 512);
   const fuv = [], fi = []; let fn = 0;
   for (const c of cloths) { c.first = fn; for (let i = 0; i < c.R; i++) for (let j = 0; j < c.N; j++) {
-    const u = j / (c.N - 1), t = i / (c.R - 1), e = .006; fuv.push(c.hoist ? (c.cell + e + u * (1 - 2 * e)) / 4 : u, c.hoist ? 1 - (.5 + (e + t * (1 - 2 * e)) / 4) : 1 - t * .498);
+    const u = j / (c.N - 1), t = i / (c.R - 1), e = .006; fuv.push(c.hoist ? (c.cell + e + u * (1 - 2 * e)) / 4 : u, 1 - (c.hoist ? .5 + (e + t * (1 - 2 * e)) / 4 : (/^Exp/.test(c.q.name) ? 1.002 : .001) + t * .496) / 1.5);
     if (i < c.R - 1 && j < c.N - 1) { const a = fn + i * c.N + j; fi.push(a, a + c.N, a + 1, a + 1, a + c.N, a + c.N + 1) } } fn += c.R * c.N }
   const fg = new T.BufferGeometry(), fp = new T.BufferAttribute(new Float32Array(fn * 3), 3).setUsage(T.DynamicDrawUsage); fg.setAttribute('position', fp); fg.setAttribute('uv', new T.Float32BufferAttribute(fuv, 2)); fg.setIndex(fi);
   const bunting = new T.MeshStandardMaterial({map: sheet, roughness: .95, side: T.DoubleSide}), flags = new T.Mesh(fg, bunting); flags.name = 'rigging / flags'; flags.frustumCulled = false; flags.receiveShadow = false; group.add(flags);

@@ -57,7 +57,7 @@ const draw = () => { dirty = true }; orbit.addEventListener('change', draw);
 const level = () => LEVELS.find(l => l[0] === (plan ? plan.side ? 'whole' : plan.deck[0] : $('deck').value));
 const lines = () => plan ? !plan.color : $('drawing').checked, wet = () => sea && $('atsea').checked && !lines() && !dry && !plan;
 let plan = null;                                                       // the overhead plan on show: {deck, room, back}
-let dry = false;                                                       // looking at the hull from under water: the sea is lifted away
+let dry = false;                                                       // a view of the hull below the waterline: the sea is lifted away for it
 
 const outline = m => { if (m.userData.e) return; m.userData.e = new T.LineSegments(new T.EdgesGeometry(m.geometry, m.userData.drawn ? 28 : 40), m.userData.drawn ? ink : faint); m.userData.e.visible = false; m.add(m.userData.e);
   const r = m.userData.r = new T.Mesh(m.geometry, rims[m.userData.drawn ? 0 : 1]); r.visible = false; m.add(r) };
@@ -92,6 +92,7 @@ function ground() {
 // ---- outside views
 function goto(name, now) {
   // Back off until the whole ship fits, then centre what is seen.
+  if (dry) { blend(900); dry = false; ground() }
   const f0 = cam.fov; leaveSpot(); cam.fov = 28; cam.updateProjectionMatrix();
   const d = new T.Vector3(...VIEWS[name]).normalize(), tgt = new T.Vector3(0, 11, 0), c = cam.clone(), q = new T.Vector3(); let dist = 60, to;
   for (let i = 0; i < 60; i++) {
@@ -118,12 +119,14 @@ function leaveSpot() { if (!spot) return; spot = null; orbit.enabled = true; con
 function stand(c) {
   const d = V3(c.target).sub(V3(c.eye)).normalize(); spot = {eye: V3(c.eye), yaw: Math.atan2(-d.x, -d.z), pitch: Math.asin(d.y), fov: c.fov}; orbit.enabled = false; cam.fov = c.fov; size();
 }
+const deep = c => c.group === 'Outside' && !!c.eye && c.eye[1] < 6;           // rudder and propeller
 function take(i, now) {
   const c = nav.cameras[i]; if (!c) return; $('spot').value = i; fly = null; roofed = null; const was = !spot && !walker?.active, out = !!(c.view || c.group === 'Outside' || c.orbit), go = () => {
     if (!was && !out && !now) blend(600);
     if (level()[2]) { $('deck').value = 'whole'; apply() }
     if (c.view) { goto(c.view, now || !was); $('spot').value = i; $('fade').style.opacity = 0; return }
     const cut = String(c.cut || 0); if ($('cutSide').value !== cut || $('cutBow').value !== '0') { $('cutSide').value = cut; $('cutBow').value = 0; apply() }
+    if (deep(c) !== dry) { blend(900); dry = !dry; ground() }
     if (c.group === 'Outside' || c.orbit) { const f0 = cam.fov, tgt = V3(c.target); spot = null; orbit.enabled = true; cam.fov = c.fov; glide(V3(c.eye).sub(tgt).multiplyScalar(Math.max(1, 1.5 / cam.aspect)).add(tgt), tgt, f0, now || !was); size() } else stand(c);
     $('part').textContent = ''; $('fade').style.opacity = 0; draw() };
   if (now || calm || was === out) return go();                                      // the screen goes dark only between outside and aboard
@@ -205,8 +208,6 @@ const wl = new T.Vector3(), g0 = new T.Vector3(0, -9.81, 0), ql = new T.Quaterni
 function tick(t) {
   requestAnimationFrame(tick); const dt = Math.min(.1, (t - last) / 1000 || .016); last = t;
   const live = !lines() && (!!wet() || walker?.active || !!drive);
-  // Under the surface outside the hull there is nothing to see but murk, so the sea is taken away.
-  const deep = !walker?.active && !spot && !plan && cam.position.y < 6.2 && $('atsea').checked; if (deep !== dry) { dry = deep; ground() }
   if (wet()) { sea.update(dt, t / 1000); const s = sea.sun; const k = s.position.toArray().map(q => Math.round(q * 2)).join(); if (k !== shadowKey) { shadowKey = k; gl.shadowMap.needsUpdate = true } report(t) }
   ship.updateMatrixWorld();
   if (wires && !lines() && live) { if (wet()) { wl.copy(sea.windLocal); g0.copy(sea.gravityLocal) } else { wl.copy(still); g0.set(0, -9.81, 0) } wires.update(dt, {wind: wl, gravity: g0}) }
@@ -218,6 +219,8 @@ function tick(t) {
     if (fly) { const k = Math.min(1, (t - fly.t) / fly.ms), e = k < 0 ? 0 : k * k * k * (k * (6 * k - 15) + 10), {s0, s1} = fly;
       orbit.target.lerpVectors(fly.a, fly.b, e); cam.position.setFromSphericalCoords(s0.radius + (s1.radius - s0.radius) * e + fly.wide * Math.sin(Math.PI * e), s0.phi + (s1.phi - s0.phi) * e, s0.theta + (s1.theta - s0.theta) * e).add(orbit.target); cam.position.y = Math.max(cam.position.y, fly.low); cam.fov = fly.f0 + (fly.f1 - fly.f0) * e; if (k >= 1) fly = null; dirty = true }
     orbit.update();
+    // The eye stays above the waves.
+    if (wet()) { const p = cam.position, low = Math.max(sea.heightAt(p.x, p.z), sea.heightAt(0, 0) - .5) + 1.3; if (p.y < low) { p.y = low; cam.lookAt(orbit.target) } }
   }
   if (!live && !dirty) return; dirty = false;
   const far = cam.position.length(), aboard = spot || walker?.active; cam.near = plan ? Math.max(1, cam.position.distanceTo(orbit.target) - 90) : aboard ? .1 : Math.max(.3, Math.min((far - 80) * .5, wet() ? Math.abs(cam.position.y - 7.2) * .5 : 1e4)); cam.far = wet() ? 42000 : far + 120; cam.updateProjectionMatrix();
@@ -275,12 +278,13 @@ function restore(s) {
 }
 // Names of parts that are open to the sky, or too thin to count as a roof.
 const THIN = /rigging|rail|wire|rope|boats|stack|ventilator|ladder|lamp|glass/;
+const MODEL = document.documentElement.dataset.model || 'gabrielle.glb';           // the hosted copy carries it gzipped
 async function start(saved) {
   goto('Quarter', true);
   const mod = n => import(`./${n}.js`).catch(e => (console.error(n, e), null));
   try {
-    const [res, lab, nv, S, W, K, D] = await Promise.all([fetch('gabrielle.glb'), fetch('labels.json').then(r => r.json()), fetch('nav.json').then(r => r.json()), mod('sea'), mod('wires'), mod('walk'), mod('drive')]); if (!res.ok) throw new Error(res.status);
-    const rd = res.body.getReader(), parts = []; let got = 0; for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length; $('load').textContent = `Loading the ship, ${(got / 1e6).toFixed(1)} MB` }
+    const [res, lab, nv, S, W, K, D] = await Promise.all([fetch(MODEL), fetch('labels.json').then(r => r.json()), fetch('nav.json').then(r => r.json()), mod('sea'), mod('wires'), mod('walk'), mod('drive')]); if (!res.ok) throw new Error(res.status);
+    const rd = (/\.gz$/.test(MODEL) ? res.body.pipeThrough(new DecompressionStream('gzip')) : res.body).getReader(), parts = []; let got = 0; for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length; $('load').textContent = `Loading the ship, ${(got / 1e6).toFixed(1)} MB` }
     const g = await new GLTFLoader().parseAsync(await new Blob(parts).arrayBuffer(), ''); nav = nv; drawn = new Set(nv.drawn);
     g.scene.traverse(o => {
       if (!o.isMesh) return; const n = o.userData.name || o.name, m = o.material.clone(), k = o.material.name; m.clippingPlanes = clip; m.clipShadows = true;

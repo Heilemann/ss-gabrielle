@@ -78,4 +78,6 @@ for s in (1, -1):
 a, b = np.array((106.2, 0, 146.)), np.array((99.4, 0, 184.3)); u = (b-a)/np.linalg.norm(b-a); aft = np.array((-.62, 0, -.1))
 add('fittings', 'Ensign staff truck', 'brass', icosphere(2, .95).apply_translation(b+u*.5)); add('fittings', 'Cleats', 'metal', bx(104.6, 105.6, -.9, .9, 152, 152.8))
 line('Ensign halyard', 'running', [b-u*.8+aft, a+u*6.5+aft], .05, .006, 'fittings')
+top = B.KEEL-2052.4                                                      # the expedition's own flag, at the foremast truck
+line('Expedition flag', 'ensign', [(1262.9, 0, top-1.2), (1262.9, 0, top-1.2-1.35/M)], .05, 0., 'rigging', fly=2.6)
 line('Ensign', 'ensign', [b-u*1.6+aft, b-u*(1.6+1.15/M)+aft], .05, 0., 'fittings', fly=2.18)

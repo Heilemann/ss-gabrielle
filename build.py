@@ -374,6 +374,24 @@ add('flying bridge', 'dodgers', 'wall', wall([(902.6, -16), (923, -16), (923, 16
 add('flying bridge', 'rails', 'white', rail([(902.6, 16, 209.2), (861.4, 16, 209.2), (861.4, -4, 209.2)], 13, 4.6), rail([(861.4, -12, 209.2), (861.4, -16, 209.2), (902.6, -16, 209.2)], 13, 4.6))
 add('bridge deck', 'rails', 'white', rail([(902.5, 31, 185.2), (802.9, 31, 185.2), (802.9, -31, 185.2), (902.5, -31, 185.2)], 13, 4.6))
 
+# Boat deck: open rails all round, with a chained gap abreast of each boat for boarding and one at the head of each side ladder.
+def fence(pts, gaps=(), h=13):
+    for a, b in zip(pts, pts[1:]):
+        a, b = np.array(a, float), np.array(b, float); L = np.linalg.norm(b-a); cuts = [0]
+        for g0, g1 in gaps:
+            q = sorted(((g-a[0])/(b[0]-a[0])*L) for g in (g0, g1)) if a[1] == b[1] else (-1, -1)
+            if 0 < q[0] and q[1] < L: cuts += list(q)
+        cuts = sorted(cuts)+[L]; at = lambda d: tuple(a+(b-a)*d/L)+(162.,)
+        for p, q in zip(cuts[::2], cuts[1::2]): add('boat deck', 'rails', 'white', rail([at(p), at(q)], h, 6.9))
+        for p, q in zip(cuts[1::2], cuts[2::2]):
+            if q-p < 12: continue
+            for f in (1, .5):
+                P = [np.array(at(p+(q-p)*t))+(0, 0, h*f-2.2*4*t*(1-t)) for t in np.linspace(0, 1, 9)]; add('boat deck', 'boarding chains', 'metal', pipe(P, .2, 5))
+for s in (1, -1):
+    fence([(591.9, s*47.1), (790.5, s*47.1)], [(664, 680), (714.6, 724.6)]); fence([(791.7, s*47.1), (791.7, s*76.7), (902, s*76.7)], [(808, 824)])
+fence([(591.9, -47.1), (591.9, 47.1)])
+for s in (1, -1): fence([(715.8, s*47.7), (715.8, s*56.6), (723.4, s*56.6)])                # the ladder landings
+
 # Real openings: the portholes the profile shows, and a row of wheelhouse windows. The drawing has no front view, so the windows are assumed.
 WINDOWS = [(y-2.4, y+2.4) for y in (-12.4, -6.2, 0, 6.2, 12.4)]
 def pierce(layer, *tools):

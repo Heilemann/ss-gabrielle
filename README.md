@@ -46,10 +46,16 @@ blender -b -P to_blend.py -- gabrielle.glb gabrielle.blend
 
 `textures/generate.py` makes new originals through OpenRouter, which costs money. It reads the key from the file named in `OPENROUTER_KEY_FILE`.
 
+## Hosting
+
+`./deploy.sh` builds `site/` and uploads it to Cloudflare Workers Static Assets with Wrangler (`./deploy.sh --dry-run` only checks it). Anyone with the address can open it; search engines are asked to stay away. The ship goes up gzipped, because Cloudflare takes no file over 25 MB.
+
 ## Where the model leaves the drawing
 
 She is taken to be close to a Liberty ship, so these follow Liberty practice:
 
+- **Boat deck:** open rails all round, with chained gaps at the boats. The drawing shows none.
+- **Expedition flag:** made up, since the book describes none. `textures/process.py` draws it.
 - **Shaft:** level. The drawing has it climbing about six feet from the engine to the screw. The screw is lower, the engine higher, with a raised starting platform.
 - **Lifeboats:** 23 feet, enough for the 25 people each is listed for. Drawn under 15.
 - **Headroom:** 8 feet from deck to deck in the deckhouse, about 7.5 in the forecastle and aftcastle. Drawn at 6.6 to 6.9, and under 6.

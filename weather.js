@@ -27,7 +27,7 @@ float squall(vec2 xz){ vec2 q = downwind(vec3(xz.x, 0., xz.y)).xz; return smooth
 
 // ------------------------------------------------------------------ the sky, as GLSL. The water mirrors it through sky(direction, fine) and haze(direction).
 export const SKY = /* glsl */`
-uniform vec3 uSun, uMoon, uSunCol, uZen, uHor, uWarm, uHaze, uCloudLit, uCloudDark, uScud;
+uniform sampler2D uGrain; uniform vec3 uSun, uMoon, uSunCol, uZen, uHor, uWarm, uHaze, uCloudLit, uCloudDark, uScud;
 uniform float uCloud, uFog, uStars, uTime, uDens, uAurora, uIce; uniform vec2 uDrift; uniform sampler2D uTex;
 ${SQUALL}
 float toward(vec3 d){ vec2 a = normalize(d.xz + 1e-5), b = normalize(uSun.xz + 1e-5); return pow(.5 + .5 * dot(a, b), 4.); }
@@ -70,9 +70,8 @@ vec3 sky(vec3 d, float fine){
     if (g < 1.) {
       float up = smoothstep(.0, .09, y) * (1. - g);
       if (fine > .5) {  // heaps with flat feet and rounded tops: walk up through them, feet first
-        float t = 1.; vec3 k = vec3(0.);
-        float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
-        for (int i = 0; i < 12; i++) { float h = (float(i) + j) / 12.; vec2 q = d.xz / (y + .16) * 1.5 * (1. + h * .32) + uDrift; float n = heapCloud(q) + (texture2D(uTex, q * 1.9 + h * vec2(.31, .23)).b - .5) * .17 + (texture2D(uTex, q * 4.7 - h * vec2(.27, .44)).b - .5) * .10, a = smoothstep(0., .09, n - e - h * h * h * .34) * .62;
+        float t = 1., j = texelFetch(uGrain, ivec2(gl_FragCoord.xy) & 63, 0).r; vec3 k = vec3(0.);
+        for (int i = 0; i < 26; i++) { float h = (float(i) + j) / 26.; vec2 q = d.xz / (y + .16) * 1.5 * (1. + h * .32) + uDrift; float n = heapCloud(q) + (texture2D(uTex, q * 1.9 + h * vec2(.31, .23)).b - .5) * .17 + (texture2D(uTex, q * 4.7 - h * vec2(.27, .44)).b - .5) * .10, a = smoothstep(0., .15, n - e - h * h * h * .34) * .40;   // many thin slices with soft edges, shaken by a grain that has no pattern
           if (a > .004) { float l = clamp(.18 + h * 1.15 + (n - heapCloud(q + sd * .16)) * 1.5, 0., 1.); k += t * a * (mix(uCloudDark, uCloudLit * 1.12, l) + glow * (1.6 - h)); t *= 1. - a; } if (t < .03) break; }
         c = mix(c, k + c * t, up);
       } else { float n = heapCloud(p * 1.0), a = smoothstep(e, e + .2, n); c = mix(c, mix(uCloudDark, uCloudLit, .62) + glow, a * up * .9); }
@@ -91,11 +90,19 @@ vec3 sky(vec3 d, float fine){
 }`;
 
 const done = new WeakSet();
+/** Even, patternless grain, 64 by 64: noise with everything broad taken out of it, over and over, and its values spread evenly again. */
+function grain() {
+  const n = 64, r = rng(5); let v = Float32Array.from({length: n * n}, r); const K = []; for (let y = -3; y < 4; y++) for (let x = -3; x < 4; x++) K.push([x, y, Math.exp(-(x * x + y * y) / 3)]); const sum = K.reduce((s, k) => s + k[2], 0);
+  for (let pass = 0; pass < 10; pass++) { const h = v.map((c, i) => { let s = 0; for (const [x, y, w] of K) s += w * v[((i >> 6) + y & 63) * n + ((i & 63) + x & 63)]; return c - s / sum }); [...h.keys()].sort((a, b) => h[a] - h[b]).forEach((i, q) => { v[i] = (q + .5) / (n * n) }) }
+  const t = new T.DataTexture(Uint8Array.from(v, q => q * 256), n, n, T.RedFormat); t.needsUpdate = true; return t;
+}
+// How hard the salt has got at each paint. Rust runs down the outside of the ship only, and never repeats: it is placed by where on her it is.
+const RUST = {hull: .85, bottom: .6, white: .5, wall: .42, steel: .8, buff: .55, mast: .55, metal: .8, stack: .7, boat: .3, redlead: .5};
 /** Lets snow lie on, and rain wet, whatever faces the open sky. Works in the ship's own frame, so it holds while she rolls.
  *  Safe on shared materials, on clipped ones, and more than once. Call it after createWeather. */
 export function frost(material, kit) {
   const u = kit.frost; if (!u || !material?.isMeshStandardMaterial || material.transparent || done.has(material)) return material;
-  done.add(material); const was = material.onBeforeCompile, key = material.customProgramCacheKey.bind(material)();
+  done.add(material); const rust = RUST[material.name] || 0, was = material.onBeforeCompile, key = material.customProgramCacheKey.bind(material)();
   material.onBeforeCompile = function (sh, gl) {
     was.call(this, sh, gl); Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 uShipInv; varying vec3 vAboard;')
@@ -107,6 +114,13 @@ export function frost(material, kit) {
         vAboard = (uShipInv * modelMatrix * q).xyz; }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform mat4 uShipInv; uniform vec4 uSettle; uniform vec2 uFrom; uniform sampler2D uOpen, uTex; varying vec3 vAboard;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        ${rust ? `{
+          vec3 up = normalize(mat3(uShipInv) * inverseTransformDirection(nonPerturbedNormal, viewMatrix)), a = vAboard; float along = abs(up.z) > abs(up.x) ? a.x : a.z + 40.;
+          vec2 q = a.xz + up.xz * .5; float out_ = smoothstep(-.5, .1, a.y - textureLod(uOpen, vec2(q.x / ${(2 * RX).toFixed(1)} + .5, .5 - q.y / ${(2 * RZ).toFixed(1)}), 0.).r);
+          float patch_ = texture2D(uTex, vec2(along * .021, a.y * .06) + up.zx * .13).b, run = texture2D(uTex, vec2(along * .47, a.y * .021 + patch_ * .1)).b * .62 + texture2D(uTex, vec2(along * 1.7, a.y * .05)).b * .38, spot = texture2D(uTex, vec2(along, a.y) * .39 + up.xz * .2).b * .55 + texture2D(uTex, vec2(along, a.y) * 1.9 + a.z * .3).b * .45;
+          float flat_ = abs(up.y), r = mix(smoothstep(.62, .88, run + (patch_ - .5) * .34), 0., smoothstep(.5, .8, flat_)) * .5 + smoothstep(.71, .84, spot + (patch_ - .5) * .30) * .8;
+          r = clamp(r * out_ * ${rust.toFixed(2)}, 0., .88); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.10, .026, .008), vec3(.32, .105, .030), texture2D(uTex, vec2(along, a.y) * 2.7).b), r); roughnessFactor = mix(roughnessFactor, .95, r); metalnessFactor *= 1. - r;
+        }` : ''}
         if (uSettle.x + uSettle.y + uSettle.z > .004) {
           vec3 up = normalize(mat3(uShipInv) * inverseTransformDirection(nonPerturbedNormal, viewMatrix)); vec2 at = vAboard.xz + vec2(vAboard.y * .37, vAboard.y * .21) * (1. - abs(up.y));
           float n = texture2D(uTex, at * .23).b * .6 + texture2D(uTex, at * 1.3 + .4).b * .4;
@@ -119,13 +133,13 @@ export function frost(material, kit) {
           normal = normalize(mix(normal, normalize(nonPerturbedNormal + mat3(viewMatrix) * (vec3(lump.x, 0., lump.y) * mat3(uShipInv)) * flat_), snow));
         }`);
   };
-  material.customProgramCacheKey = () => key + '|frost'; material.needsUpdate = true; return material;
+  material.customProgramCacheKey = () => key + '|frost' + rust; material.needsUpdate = true; return material;
 }
 
 export function createWeather(kit) {
   const {scene, ship, renderer, camera, group, tex, rand, V, LEVEL, sky, shared, weather, iceMat, calm} = kit;
   const pace = calm < 1 ? .35 : 1;                       // people who ask for less motion get slower snow and no fluttering
-  Object.assign(sky, {uSquall: {value: new T.Vector4(1, 0, 0, 0)}, uScud: {value: V()}, uAurora: {value: 0}, uIce: {value: 0}});
+  Object.assign(sky, {uGrain: {value: grain()}, uSquall: {value: new T.Vector4(1, 0, 0, 0)}, uScud: {value: V()}, uAurora: {value: 0}, uIce: {value: 0}});
 
   // ---------------------------------------------------------------- roof map: the highest thing at each spot aboard, so rain and snow stop there
   const roof = new T.WebGLRenderTarget(1024, 160, {type: T.HalfFloatType, format: T.RGBAFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter});
@@ -219,7 +233,7 @@ export function createWeather(kit) {
   // The air itself: snow curtains, rain shafts and fog banks. Nested shells round the camera, each standing for the slice of
   // air about its distance and hidden by whatever is nearer. The distance is shaken a little from pixel to pixel, so where
   // a shell meets the ship there is a soft grain instead of a line; at the sea each slice is simply cut short. They crowd together about the ship's distance.
-  const SHELLS = 14, FIRST = 15, LAST = 720, edges = {value: new Float32Array(SHELLS + 1)}, thick = {...sky, ...air, uFlake: flakeCol, uSnow: {value: 0}, uRain: {value: 0}, uBank: {value: 0}, uSlant: {value: new T.Vector2()}, uFrame: {value: 0}, uLit: {value: .8}};
+  const SHELLS = 20, FIRST = 15, LAST = 720, edges = {value: new Float32Array(SHELLS + 1)}, thick = {...sky, ...air, uFlake: flakeCol, uSnow: {value: 0}, uRain: {value: 0}, uBank: {value: 0}, uSlant: {value: new T.Vector2()}, uFrame: {value: 0}, uLit: {value: .8}};
   function shells(order) {
     const g = new T.InstancedBufferGeometry(); g.setAttribute('position', screen.attributes.position); const top = {value: 0};
     const m = new T.Mesh(g, new T.ShaderMaterial({transparent: true, depthWrite: false, fog: false, uniforms: {...thick, uTop: top, uEdge: edges},
@@ -229,7 +243,7 @@ export function createWeather(kit) {
         void main(){
           float len = length(vRay); vec3 d = vRay / len; float high = cameraPosition.y - ${(LEVEL + 2.5).toFixed(2)}, sea = high > 0. && d.y < -1e-4 ? high / -d.y : 1e6, end = min(vE.y, sea); if (end <= vE.x) discard;   // the slice stops at the water
           float vR = min(sqrt(vE.x * vE.y), end); vec3 p = cameraPosition + d * vR; float y = p.y - ${LEVEL.toFixed(2)};
-          float shake = fract(52.9829189 * fract(dot(gl_FragCoord.xy + vR * 7.3 + uFrame * 5.588238, vec2(.06711056, .00583715)))), z = mix(vE.x, end, shake) / len; gl_FragDepth = clamp(.5 + .5 * (projectionMatrix[3][2] - projectionMatrix[2][2] * z) / z, 0., 1.);
+          ivec2 at_ = ivec2(gl_FragCoord.xy + vec2(vR * 7.31 + uFrame * 37., vR * 3.17 + uFrame * 23.)) & 63; float shake = texelFetch(uGrain, at_, 0).r, z = mix(vE.x, end, shake) / len; gl_FragDepth = clamp(.5 + .5 * (projectionMatrix[3][2] - projectionMatrix[2][2] * z) / z, 0., 1.);
           if (y < -6. || y > 260. || (vR < 150. && open(p) < .5)) discard;
           vec3 q = downwind(p); float gust = squall(p.xz), snow = 0., rain = 0., bank = 0., lit = .5;
           if (uSnow > 1e-5) {  // sheets combed out along the wind

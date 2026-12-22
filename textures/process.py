@@ -52,3 +52,12 @@ ph = cells(raw('papers'))[2]; q = ph.width; grid([cal, watch, ph.crop((int(q*.02
 fl = Image.new('RGB', (1024, 640), (38, 78, 128)); d = ImageDraw.Draw(fl); q = 1024/16
 d.rectangle((5*q, 0, 7*q, 640), fill=(216, 172, 52)); d.rectangle((0, 4*q, 1024, 6*q), fill=(216, 172, 52))
 fl.resize((1024, 512)).save(H+'/ensign.jpg', quality=88)
+# the expedition's flag: white peaks and a star on navy. The book gives none, so this is made up.
+W_, H_ = 1024, 560; fl = Image.new('RGB', (W_*2, H_*2), (28, 42, 82)); d = ImageDraw.Draw(fl); white, ice = (232, 228, 214), (150, 172, 196)
+P = lambda *a: [(x*2, y*2) for x, y in a]
+d.polygon(P((150, 380), (330, 175), (400, 250), (512, 80), (640, 262), (700, 200), (874, 380)), fill=white)
+for q in (P((512, 80), (640, 262), (610, 262), (668, 380), (560, 380), (528, 230)), P((330, 175), (400, 250), (376, 262), (404, 380), (344, 380), (352, 270)), P((700, 200), (874, 380), (746, 380), (716, 280))): d.polygon(q, fill=ice)
+import math
+d.polygon([(2*(800+46*(1 if k % 2 == 0 else .4)*math.sin(k*math.pi/5)), 2*(112-46*(1 if k % 2 == 0 else .4)*math.cos(k*math.pi/5))) for k in range(10)], fill=(214, 170, 60))
+d.rectangle((300, 2*388, 1748, 2*394), fill=(214, 170, 60)); d.text((W_, 2*462), 'S·M·E  1933', font=ImageFont.truetype('/System/Library/Fonts/Supplemental/Rockwell.ttc', 190, index=2), fill=white, anchor='mm')
+fl.resize((1024, 512), Image.LANCZOS).save(H+'/expedition.jpg', quality=88)

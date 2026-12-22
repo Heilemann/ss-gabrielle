@@ -55,7 +55,7 @@ float own(vec2 p){ return bowWave(p) + textureLod(uKel, vec2((80. - p.x) / 1000.
 const MOVE = TILE + OWN + /* glsl */`
 uniform sampler2D uD0, uD1, uD2; uniform vec4 uT0, uT1, uT2;
 vec3 swell(vec2 p, float sp){ vec4 a = textureLod(uD0, tl(uT0, p), max(log2(sp * .3), 0.)) + textureLod(uD1, tl(uT1, p), max(log2(sp * 1.6), 0.)); return a.yxz; }
-vec3 move(vec2 p, float sp){ vec3 a = swell(p, sp); if (sp < 1.5) a += textureLod(uD2, tl(uT2, p), max(log2(sp * 9.), 0.)).yxz; a.y += own(p); return a; }`;
+vec3 move(vec2 p, float sp){ vec3 a = swell(p, sp); if (sp < 1.8) a += textureLod(uD2, tl(uT2, p), max(log2(sp * 9.), 0.)).yxz * smoothstep(1.8, .9, sp); a.y += own(p); return a; }`;
 
 const VERT = 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }';
 
@@ -282,22 +282,26 @@ export function createWater(kit) {
   const memory = createFoam(kit, paint, S, hullTex, bowU); memory.u.uTGust = tiles.uTGust; memory.u.uTStreak = tiles.uTStreak;
   const wet = {...sky, ...shared, ...S.U, ...bowU, ...tiles, uFoam: foamTex, uWide: {value: null}, uFine: {value: null}, uGone: {value: new T.Vector2()}, uLevel: {value: LEVEL}, uWind: {value: 0}, uRain: {value: 0}, uSnow: {value: 0}, uBlow: {value: new T.Vector2(1, 0)}, uHs: {value: 1}, uMss: {value: S.mss}, uApp: {value: V()}};
 
-  // ---------------------------------------------------------------- water: rings about the camera, close together near it and out to the horizon, and closer together ahead of the eye than behind
-  const RINGS = 380, SEG = 460;
-  const water = new T.Mesh((() => {
-    const P = new Float32Array((RINGS + 1) * SEG * 3), I = new Uint32Array(RINGS * SEG * 6); let o = 0, n = 0;
-    const around = t => { t = t * 2 - 1; return Math.PI * (.42 * t + .58 * t ** 5) };                       // more than twice as close within sixty degrees of ahead
-    for (let i = 0; i <= RINGS; i++) { const r = i === 0 ? 0 : .3 * Math.pow(FAR / .3, Math.pow(i / RINGS, .80)); for (let j = 0; j < SEG; j++) { const a = around(((j + (i % 2) / 2) / SEG) % 1); P[o++] = Math.cos(a) * r; P[o++] = r; P[o++] = Math.sin(a) * r } }
-    for (let i = 0; i < RINGS; i++) for (let j = 0; j < SEG; j++) { const a = i * SEG + j, b = i * SEG + (j + 1) % SEG, c = a + SEG, d = b + SEG; I.set(i % 2 ? [a, d, c, a, b, d] : [a, b, c, b, d, c], n); n += 6 }
-    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setIndex(new T.BufferAttribute(I, 1)); return g;
-  })(), new T.ShaderMaterial({side: T.DoubleSide, fog: false,
-    uniforms: {...wet, uHull: {value: hullTex}, uSide: {value: side.texture}, uCentre: {value: new T.Vector2()}, uAhead: {value: new T.Vector2(1, 0)}, uInset: {value: .03}},
+  // ---------------------------------------------------------------- water: square grids round the camera, one inside the other, each twice as coarse as the last
+  // Every corner stays at a fixed point of the plane while the camera moves over it, or the crests would shimmer. Towards its rim a grid
+  // melts into the next one, so nothing jumps when they shift along. Cut in quarters, to leave out what is behind the eye.
+  const HALF = 96, CELL = .12, STEPS = 13;
+  const quarter = (sx, sz) => {
+    const P = [], I = []; for (let k = 0; k < STEPS; k++) { const id = new Map(), hole = k ? HALF / 2 - 4 : 0, at = (i, j) => { const q = i * 1000 + j; if (!id.has(q)) { id.set(q, P.length / 3); P.push(i * sx, k, j * sz) } return id.get(q) };
+      for (let i = 0; i < HALF; i++) for (let j = 0; j < HALF; j++) { if (i < hole && j < hole) continue; const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1); if (sx === sz) I.push(a, c, d, a, d, b); else I.push(a, b, c, b, d, c) } }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); g.setIndex(I); return g;
+  };
+  const water = new T.Mesh(new T.BufferGeometry(), new T.ShaderMaterial({side: T.DoubleSide, fog: false,
+    uniforms: {...wet, uHull: {value: hullTex}, uSide: {value: side.texture}, uCentre: {value: new T.Vector2()}, uInset: {value: .03}},
     vertexShader: MOVE + /* glsl */`
-      uniform vec2 uCentre, uAhead; uniform float uLevel; varying vec2 vP; varying vec3 vW; varying float vH;
-      void main(){ vec2 q = position.xz, p = vec2(q.x * uAhead.x - q.y * uAhead.y, q.x * uAhead.y + q.y * uAhead.x) + uCentre; float r = position.y;
-        vec3 d = move(p, r * .017 + .02); vP = p; vH = d.y; vW = vec3(p.x + d.x, uLevel + d.y, p.y + d.z); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
+      uniform vec2 uCentre; uniform float uLevel; varying vec2 vP; varying vec3 vW; varying float vH; flat varying vec3 vHole;
+      vec2 home(float s){ return floor(uCentre / (2. * s) + .5) * 2. * s; }
+      void main(){ float s = ${CELL} * exp2(position.y); vec2 g = position.xz, p = home(s) + g * s, far = abs(p - uCentre) / s;
+        float w = clamp((max(far.x, far.y) - ${(HALF * .7).toFixed(1)}) / ${(HALF * .3 - 7).toFixed(1)}, 0., 1.); p -= mod(g, 2.) * s * w;
+        vHole = position.y < .5 ? vec3(0., 0., -1.) : vec3(home(s * .5), s * ${(HALF / 2 - 1.5).toFixed(2)});
+        vec3 d = move(p, distance(p, uCentre) * .017 + .08); vP = p; vH = d.y; vW = vec3(p.x + d.x, uLevel + d.y, p.y + d.z); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
     fragmentShader: SKY + TILE + OWN + /* glsl */`
-      uniform mat4 uShipInv; uniform sampler2D uHull, uSide, uFoam, uWide, uFine, uS0, uS1, uS2, uS3; uniform float uInset, uWind, uUnder, uLevel, uRain, uSnow, uHs; uniform vec2 uGone, uBlow; uniform vec3 uAmb, uDeep, uKey, uKeyCol; uniform vec4 uT0, uT1, uT2, uT3, uTGust, uTGust2, uTF1, uTF2, uTR, uMss; varying vec2 vP; varying vec3 vW; varying float vH;
+      uniform mat4 uShipInv; uniform sampler2D uHull, uSide, uFoam, uWide, uFine, uS0, uS1, uS2, uS3; uniform float uInset, uWind, uUnder, uLevel, uRain, uSnow, uHs; uniform vec2 uGone, uBlow; uniform vec3 uAmb, uDeep, uKey, uKeyCol; uniform vec4 uT0, uT1, uT2, uT3, uTGust, uTGust2, uTF1, uTF2, uTR, uMss; varying vec2 vP; varying vec3 vW; varying float vH; flat varying vec3 vHole;
       float halfAt(vec3 q){ vec2 u = vec2((q.x - ${X0.toFixed(1)}) / ${(X1 - X0).toFixed(1)}, clamp(q.y / ${Y1.toFixed(1)}, .01, .99)); return u.x < 0. || u.x > 1. ? 0. : texture2D(uHull, u).r; }
       // what of the ship lies along a ray from the water: her colour, and how much of the view she fills
       vec4 shipAt(vec3 q, vec3 d, float blur){ if (q.z * d.z > -.0001) return vec4(0.); vec3 r = mat3(uShipInv) * d; float k = 1. / abs(r.z), z = abs(q.z), t = max(z - 6.5, 0.) * k; vec3 h = q + r * t; for (int i = 0; i < 2; i++) { t = max(z - min(halfAt(h), 6.8), 0.) * k; h = q + r * t; }
@@ -306,7 +310,7 @@ export function createWater(kit) {
       vec2 drops(vec2 p, float n){ vec2 c = floor(p), f = fract(p) - .5; float h = fract(sin(dot(mod(c, 97.) + n, vec2(12.99, 78.23))) * 43758.5), t = fract(uTime * 1.7 + h * 9.), h2 = fract(h * 91.7); f -= (vec2(h2, fract(h * 37.3)) - .5) * .5; float r = length(f) + 1e-4, x = (r - t * .42) * 26.; return f / r * cos(x) * exp(-x * x * .12) * (1. - t) * step(fract(h * 713.), uRain); }
       void main(){
         vec3 q = (uShipInv * vec4(vW, 1.)).xyz; float hb = halfAt(q), off = abs(q.z) - hb; if (hb > .06 && off < -uInset) discard;
-        vec3 v = cameraPosition - vW; float dist = length(v); v /= dist; float fw = max(length(dFdx(vP)), length(dFdy(vP)));
+        vec3 v = cameraPosition - vW; float dist = length(v); v /= dist; float fw = max(length(dFdx(vP)), length(dFdy(vP))); vec2 inn = abs(vP - vHole.xy); if (max(inn.x, inn.y) < vHole.z) discard;   // the finer grid is there
         // gusts darken the water in moving patches; between them it lies smoother
         float g1 = texture2D(uTex, tl(uTGust, vP)).b, g2 = texture2D(uTex, tl(uTGust2, vP)).b, gust = smoothstep(.28, .74, g1 * .62 + g2 * .38);
         vec4 F = texture2D(uWide, vec2(uGone.x + vP.x, vP.y) / ${WIDE.toFixed(1)}); { vec2 e = abs(vP); float near = (1. - smoothstep(95., 120., max(e.x, e.y))) * step(fw, 1.5); vec4 f = texture2D(uFine, vec2(uGone.y + vP.x, vP.y) / ${FINE.toFixed(1)}); F = mix(F, f, near); }
@@ -346,7 +350,7 @@ export function createWater(kit) {
         vec3 fn = normalize(vec3(-sl.x * .7, 1., -sl.y * .7)); vec3 fc = (uAmb * (.86 + .12 * fn.y) + uKeyCol * shade * .30 * max(dot(fn, uKey), 0.)) * mix(vec3(.62, .72, .73), vec3(.96, .98, 1.), thick) * (.84 + .3 * t2.g * (1. - far)) * (1. - close * .28 * (1. - p3)); c = mix(c, fc, foam * mix(.55, .97, thick));
         float k = dist * uDens; k = 1. - exp(-k * k); k = max(k, smoothstep(6000., 26000., dist)); c = mix(c, haze(-v), k);
         gl_FragColor = vec4(c, 1.); ${OUT} }`}));
-  water.frustumCulled = false; water.renderOrder = 5; group.add(water); const W = water.material.uniforms;
+  const quarters = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, z]) => { const m = new T.Mesh(quarter(x, z), water.material); m.frustumCulled = false; m.renderOrder = 5; group.add(m); return {m, x, z} }), box = new T.Box3(), seen = new T.Frustum(), pv = new T.Matrix4(); const W = water.material.uniforms;
 
   // The ship's own waves here, as in OWN.
   function own(x, z) {
@@ -479,14 +483,17 @@ export function createWater(kit) {
   function settle() { S.change(true); fresh = true; for (let i = 0; i < 420; i++) { S.step(.08); motion(.08) } }
 
   // ---------------------------------------------------------------- frame
-  const bow = V(), prev = {y: 0, set: false}, tmp = V(), drift = [V(), V(), V()], ahead = V(); let bowDue = 0, slam = 0, sided = false, fresh = true, clock = 0;
+  const bow = V(), prev = {y: 0, set: false}, tmp = V(), drift = [V(), V(), V()]; let bowDue = 0, slam = 0, sided = false, fresh = true, clock = 0;
   /** Moves the waves, then the ship on them. */
   function before(dt) { if (!hullRead) { readHull(); if (hullRead) pull = null } S.change(false); S.step(dt); motion(dt) }
   /** Whether the camera is below the surface, once the ship has moved. Needs kit.eye. */
   function look() {
     const cp = kit.eye, lc = tmp.copy(cp).applyMatrix4(shared.uShipInv.value), hb = hullAt(lc.x, lc.y), inside = Math.abs(lc.z) < hb && lc.y > -.2 && lc.y < 14;
     W.uInset.value = inside ? -.06 : .03; const under = !inside && cp.y < LEVEL + weather.sea * 1.4 + 2.5 && cp.y < heightAt(cp.x, cp.z) - .05; shared.uUnder.value = under ? 1 : 0;
-    W.uCentre.value.set(cp.x, cp.z); kit.camera.getWorldDirection(ahead); const l = Math.hypot(ahead.x, ahead.z); if (l > .02) W.uAhead.value.set(ahead.x / l, ahead.z / l); return under;
+    W.uCentre.value.set(cp.x, cp.z);
+    const c = kit.camera; c.updateMatrixWorld(); seen.setFromProjectionMatrix(pv.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
+    for (const {m, x, z} of quarters) { box.min.set(x > 0 ? cp.x - 20 : -6e4, LEVEL - 25, z > 0 ? cp.z - 20 : -6e4); box.max.set(x > 0 ? 6e4 : cp.x + 20, LEVEL + 25, z > 0 ? 6e4 : cp.z + 20); m.visible = seen.intersectsBox(box) }
+    return under;
   }
   function after(dt, {app, time, under}) {
     clock += dt; if (hullRead && !sided) { sided = true; drawSide() }
