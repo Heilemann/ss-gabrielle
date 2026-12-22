@@ -37,6 +37,7 @@ blender -b -P to_blend.py -- gabrielle.glb gabrielle.blend
 | `build.py` | Hull, decks, masts and fittings, from the blueprint |
 | `exterior.py`, `interior.py` | Deck and hull details; rooms and the flying bridge |
 | `below.py`, `cargo.py` | Engine room and holds; the expedition's stores, aeroplanes and dogs |
+| `headroom.py` | Raises the ceilings to working height, last of all |
 | `drive.py`, `drive.js` | Engine, shaft and screw, and their movement |
 | `rigging.py`, `wires.js` | Wires and flags, and their physics |
 | `sea.js`, `sea-common.js`, `water.js`, `weather.js` | Sea, sky and weather |
@@ -44,3 +45,15 @@ blender -b -P to_blend.py -- gabrielle.glb gabrielle.blend
 | `materials.py`, `textures/` | Materials. `textures/raw` holds the AI-generated originals; `process.py` turns them into the images used |
 
 `textures/generate.py` makes new originals through OpenRouter, which costs money. It reads the key from the file named in `OPENROUTER_KEY_FILE`.
+
+## Where the model leaves the drawing
+
+She is taken to be close to a Liberty ship, so these follow Liberty practice:
+
+- **Shaft:** level. The drawing has it climbing about six feet from the engine to the screw. The screw is lower, the engine higher, with a raised starting platform.
+- **Lifeboats:** 23 feet, enough for the 25 people each is listed for. Drawn under 15.
+- **Headroom:** 8 feet from deck to deck in the deckhouse, about 7.5 in the forecastle and aftcastle. Drawn at 6.6 to 6.9, and under 6.
+- **Tween deck hatches:** as long as the main hatches above, and flush. Drawn a third shorter.
+- **Tween deck plan and bow:** the plan is moved 3.5 feet forward to match the others, and the holds are narrowed at the bow to fit under the deck.
+
+Kept as drawn: the 45-foot beam (a Liberty has 57) and the 432-foot length by the scale bar (the table says 440).

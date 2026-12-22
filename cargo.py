@@ -173,7 +173,7 @@ z = lt(1000); n = 0
 for k in range(8):
     for j in range(2): what = 'soft' if (k, j) in ((5, 0), (5, 1), (6, 0)) else 'rolls' if (k, j) == (6, 1) else 'case'; pallet(944+k*14.6, 46+j*14.6, z, TW, what, 15 if n < 9 else 10, ('tr', 'br', 'br', 'tl')[n % 4]); n += 1
 for k in range(4):
-    for t in range(2): sledge(1024, -50-k*7.8, z+t*5.2, 41.6, 6.9)
+    for t in range(2): sledge(1024, -48-k*7.6, z+t*5.2, 41.6, 6.9)
 for k in range(2):                                                        # sledge-loads of sawn timber for the base
     y = -62+k*0-(0 if k == 0 else 0); x = 928+k*48; sledge(x, -61, z, 46, 14); add(TW, 'sawn timber', 'wood', *[bb(x+1, x+41, -68+i*2.4, -65.8+i*2.4, z+3.5+j*.8, z+4.2+j*.8) for i in range(6) for j in range(9)]); add(TW, 'lashings', 'rope', rope_over(x+8, x+34, -68, -53.6, z+3, z+10.8))
 for k, (x, y) in enumerate(((1052, -30), (1052, -20))): add(TW, 'camp stoves', 'metal', bb(x, x+7, y, y+8, z+1.6, z+9), *[rod((x+a, y+b, z), (x+a, y+b, z+1.8), .3, 5) for a in (.8, 6.2) for b in (.8, 7.2)], rod((x+3.5, y+4, z+9), (x+3.5, y+4, z+13), 1.1, 10))
@@ -234,7 +234,7 @@ for (x, y, yaw), (hx, hy) in zip(((288, -30, .4), (286, 16, -.5), (396, -22, 2.8
     zz = lt(x)+(1.2 if 299 < x < 379 and abs(y) < 41 else 0); n = dog(x, y, zz, yaw, TW); add(TW, 'dog straps', 'leather', pipe([n, ((n[0]+hx)/2, (n[1]+hy)/2, zz+1.4), (hx, hy, zz+4)], .18, 4))
 for x, y in ((300, -58), (302, 47), (384, -56)): add(TW, 'water bowls', 'metal', lathe([(0, .2), (1.6, .2), (2.1, 1.4), (1.9, 1.4), (1.5, .5), (0, .5)], (x, y, lt(x)), n=16))
 for k in range(7): add(TW, 'straw', 'canvas', soft(330+(k % 4)*12, 341+(k % 4)*12, 56, 63.5+rnd.uniform(-.3, .3), z+(k//4)*6, z+(k//4)*6+6.2))
-for k in range(4): sledge(318, -52-k*7.4, z, 41.6, 6.9)
+for k in range(4): sledge(318, -49.5-k*7.4, z, 41.6, 6.9)
 cluster(292, 0, TW, 138, 1); cluster(388, 14, TW, 138, 1); cluster(392, -40, TW, 138, -1); cluster(292, 40, TW, 138, 1); cluster(292, -40, TW, 138, -1)
 z = tank_top(345); wd = lambda *b: bb(*b)
 for x in (336, 360, 386): add(LO, 'dunnage', 'wood', bb(x, x+2, 15.5, 36, z-1, z+1), bb(x, x+2, -36, -15.5, z-1, z+1))

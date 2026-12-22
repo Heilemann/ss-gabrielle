@@ -162,7 +162,7 @@ export function makeRules(world, nav) {
 }
 
 // ---------------------------------------------------------------- the walker
-const DECKS = [[15.9, 'Bridge deck'], [18, 'Flying bridge'], [13.9, 'Boat deck'], [11.9, 'Main deck'], [8.9, 'Tween deck'], [-1, 'Hold']].sort((a, b) => b[0] - a[0]);
+const DECKS = [[16.7, 'Bridge deck'], [19.1, 'Flying bridge'], [14.3, 'Boat deck'], [11.9, 'Main deck'], [8.9, 'Tween deck'], [-1, 'Hold']].sort((a, b) => b[0] - a[0]);
 export function createWalker({camera, dom, ship, meshes, nav, ui = {}}) {
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, keys = new Set(), pad = {x: 0, y: 0};
   const p = {x: 0, y: 0, z: 0}, safe = {x: 0, y: 0, z: 0}, eye = new T.Vector3(), quat = new T.Quaternion(), eul = new T.Euler(0, 0, 0, 'YXZ'), q0 = new T.Quaternion();

@@ -60,6 +60,7 @@ def main():
     drawn = {f'{l} / {n}' for l, n, _ in B.parts}
     for m in (o.only.split(',') if o.only is not None else ('exterior', 'interior', 'below', 'cargo', 'drive', 'rigging')):
         if m and os.path.exists(f'{HERE}/{m}.py'): importlib.import_module(m)
+    import headroom; headroom.apply()
     g = Glb(); put = lambda name, mat, V, N, U, F: len(F) and g.part(name, g.material(mat, o.plain), V, N, U, F)
     count = {}
     for l, n, _ in B.parts: count[l, n] = count.get((l, n), 0)+1
@@ -90,6 +91,7 @@ def nav(out, drawn):
     json.dump(d, open(out+'/nav.json', 'w'), separators=(',', ':'))
 
 def labels(out):
+    from headroom import point
     # Room labels: the drawing's own text, at the drawing's own positions.
     NAMES = {'1': 'WC', '2': 'Showers', '3': 'Cabin 3', '19': "Officers' mess", '20': 'Galley', '21': "Crew's mess", '22': 'Engine room top', '5': 'First mate', '6': 'Chief engineer', '26': 'Refrigeration', '23': "Bosun's stores",
              '24': 'Valve space', '27': "Captain's cabin", '28': "Captain's office", '29': 'Radio room', '30': "Owner's suite", '31': 'Bridge', '32': 'Chart room', '1,2': 'WC, shower'}
@@ -103,10 +105,10 @@ def labels(out):
         for v, a, b, z in VIEWS:
             if not a < y < b or h < 9 or t in ('hatch', 'hatches', 'tweendeck'): continue
             if v == 'tween' and t.startswith('hold #'): t = 'Tweendeck ' + t
-            n = NAMES.get(t) or ('Cabin '+t if t[0].isdigit() else t[0].upper()+t[1:]); lab.append([v, n, round((wx(v, x)-X0)*M, 2), round(z*M, 2), round(-(CY[v]-y)*M, 2)])
+            n = NAMES.get(t) or ('Cabin '+t if t[0].isdigit() else t[0].upper()+t[1:]); lab.append([v, n, round((wx(v, x)-X0)*M, 2), round((point(wx(v, x), 0, z) if v in ('super', 'bridge') else z)*M, 2), round(-(CY[v]-y)*M, 2)])
     lab.append(['tween', 'Steering engine', round((172-X0)*M, 2), round(113*M, 2), 0])
     for n, x, z in (('Forecastle', 1545, 172), ('Aftcastle', 200, 170), ('Stack', 826, 282), ("Crow's nest", 1272, 250), ('Flying bridge', 892, 226), ('Engine room skylight', 729.5, 178), ('Aerial', 700, 282), ('Hatch #1', 1341, 149), ('Hatch #2', 1176, 149), ('Hatch #3', 1006, 149), ('Hatch #4', 502, 149), ('Hatch #5', 336, 149), ('Rudder', 138, 50)):
-        lab.append(['whole', n, round((x-X0)*M, 2), round(z*M, 2), 0])
+        lab.append(['whole', n, round((x-X0)*M, 2), round(point(x, 0, z, 99)*M, 2), 0])
     open(out+'/labels.json', 'w').write('[\n'+',\n'.join(json.dumps(q, ensure_ascii=False) for q in lab)+'\n]\n')
 
 if __name__ == '__main__': main()

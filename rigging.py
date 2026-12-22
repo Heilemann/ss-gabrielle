@@ -8,7 +8,7 @@ and wires.js strings and moves them; the blocks, chainplates and other iron they
 From the drawing: the aerial with its lead-in, and the topping lifts. The rest is the usual outfit for a freighter of this rig."""
 import numpy as np
 import build as B
-from build import add, rod, bx, nav, M, waterline, HB, BOOMS, DAVITS, AERIAL, LEAD_IN
+from build import add, rod, bx, nav, M, waterline, HB, BY, BOOMS, DAVITS, AERIAL, LEAD_IN
 from trimesh.creation import icosphere
 
 def line(name, kind, pts, r, slack=0., layer='rigging', **k):
@@ -56,12 +56,12 @@ for i, (heel, head, lift, top) in enumerate(BOOMS):
 
 # ---------------------------------------------------------------- lifeboats
 for x, s, y, z, zb in DAVITS:
-    add('boats', 'Davit blocks', 'metal', *[rod((x-1.1, s*62.7, q), (x+1.1, s*62.7, q), .85, 12) for q in (z-1.3, zb+2.2)], rod((x, s*62.7, zb-1), (x, s*62.7, zb+1.5), .3, 6))
-    for d in (-.65, .65): line('Boat falls', 'running', [(x+d, s*62.7, z-1.8), (x+d, s*62.7, zb+2.8)], .09, .004, 'boats')
+    add('boats', 'Davit blocks', 'metal', *[rod((x-1.1, s*BY, q), (x+1.1, s*BY, q), .85, 12) for q in (z-1.3, zb+2.2)], rod((x, s*BY, zb-1), (x, s*BY, zb+1.5), .3, 6))
+    for d in (-.65, .65): line('Boat falls', 'running', [(x+d, s*BY, z-1.8), (x+d, s*BY, zb+2.8)], .09, .004, 'boats')
     add('boats', 'Cleats', 'metal', bx(x-1.3, x+1.3, s*74.6, s*75.2, 152.2, 153))
-    line('Boat fall, hauling part', 'running', [(x+.9, s*62.7, z-1), (x+.9, s*74.4, z-13), (x+.2, s*74.6, 153)], .09, .012, 'boats')
+    line('Boat fall, hauling part', 'running', [(x+.9, s*BY, z-1), (x+.9, s*74.4, z-13), (x+.2, s*74.6, 153)], .09, .012, 'boats')
 for (x0, s, y, z, zb), (x1, *_) in zip(DAVITS[::2], DAVITS[1::2]):
-    n = f'span{x0:.0f}{s}'; a, b = (x0, s*62.7, z+.6), (x1, s*62.7, z+.6)
+    n = f'span{x0:.0f}{s}'; a, b = (x0, s*BY, z+.6), (x1, s*BY, z+.6)
     line('Davit span', 'running', [a, b], .09, .004, 'boats', ties=[[1/3, n+'a'], [2/3, n+'b']])
     for t, q in ((1/3, 'a'), (2/3, 'b')):
         p = np.array(a)+(np.array(b)-a)*t; line('Boat lifeline', 'hanging', [p, p-(0, 0, z-zb-1.5)], .12, 0., 'boats', join={'a': n+q}, weight='knot')

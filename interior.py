@@ -412,9 +412,9 @@ at(picture(5.4, 5.4, 'bl', frame='furniture', z=12), L, z, '-x', 896.8, -13); ru
 tub = Piece(17)('Bath', 'white_china', box(.8, 16.2, .6, 7.2, 1.2, 1.7), box(0, 17, .3, 1, 1.4, 6.2), box(0, 17, 6.8, 7.5, 1.4, 6.2), box(0, .8, .3, 7.5, 1.4, 6.2), box(16.2, 17, .3, 7.5, 1.4, 6.2), soft(-.3, 17.3, 7.0, 7.9, 5.9, 6.6, 3, 8, 5))('Bath', 'brass', *[rod((2.4+k*1.6, .8, 6.2), (2.4+k*1.6, .8, 7.6), .22, 8) for k in (0, 1)], rod((3.2, .8, 7), (3.2, 2.2, 6.8), .24, 8))('Bath', 'brass', *[turn([(0, 0), (.5, 0), (.4, .8), (.6, 1.4), (0, 1.4)], (x, y, 0), 10) for x in (1.4, 15.6) for y in (1.4, 6.4)])
 at(tub, L, z, '+y', -31.6, 856.6); at(closet(), L, z, '+x', 847.8, -17.4); at(basin(), L, z, '+x', 847.8, -10.4); fixture(857, -16, 184.4, UP)
 # radio room
-w = 11; p = Piece(2*w+1)
+w = 9.6; p = Piece(2*w+1)
 for a in (0, w+1): p('Radio transmitter', 'black', box(a, a+w, .4, 5.6, .8, 19.5)); p('Radio transmitter', 'radio', panel((a+w, 5.66, 5.6), (-w, 0, 0), (0, 0, 13.6), 'all')); p('Radio transmitter', 'metal', box(a-.1, a+.25, .4, 5.8, 0, 19.8), box(a+w-.25, a+w+.1, .4, 5.8, 0, 19.8), box(a, a+w, .4, 5.8, 19.5, 19.8)); p('Radio transmitter', 'metal', *[box(a+.8, a+w-.8, 5.55, 5.7, 1.4+k*.7, 1.7+k*.7) for k in range(5)])
-at(p, L, z, '+x', 806.9, -20.8)
+at(p, L, z, '+x', 806.9, -20.7)
 p = Piece(22)("Operator's desk", 'furniture', box(0, 22, .2, 7, 7.9, 8.4), box(0, 4.6, .4, 6.7, .3, 7.9), box(21.5, 22, .4, 6.7, 0, 7.9), box(0, 22, .2, 3, 15.6, 15.9))
 p('Radio receiver', 'furniture', box(5, 11.6, .5, 4, 8.4, 13), box(12.6, 18, .5, 3.6, 8.4, 12))('Radio receiver', 'radio', panel((11.4, 4.05, 8.6), (-6.2, 0, 0), (0, 0, 4.2), 'all'), panel((17.8, 3.65, 8.6), (-5, 0, 0), (0, 0, 3.2), 'all'))
 p('Morse key', 'furniture', box(8.4, 10.2, 4.8, 6.4, 8.4, 8.6))('Morse key', 'brass', rod((9.3, 4.9, 8.9), (9.3, 6.2, 8.95), .12, 6), rod((8.9, 5.4, 8.8), (9.7, 5.4, 8.8), .16, 6))('Morse key', 'black', turn([(0, 0), (.4, 0), (.35, .3), (0, .35)], (9.3, 6.2, 8.95), 10))
@@ -522,7 +522,8 @@ def hull_bunk(x0, length, gap=.6, **kw):
     at(bunks(length-.6, **kw), L, z, th, tuple(m), 0)
 for s in (1, -1):
     if s < 0: flip_y()
-    at(bunks(19, 7.8, **low), L, z, '+x', 1500.5, 31); hull_bunk(1511.4, 21, D=7.6, **low); at(lockers(2, 4.4, 4.4, 14.6), L, z, math.atan2(-7.5, 17), (1507.8+.3, 21.1+.6), 0) if False else None
+    at(bunks(18.4, 7.2, **low), L, z, math.atan2(-7.7, 16.9), (1509.8, 20.7), 0);          # back to the slanting partition
+    hull_bunk(1511.4, 21, D=7.6, **low); at(lockers(2, 4.4, 4.4, 14.6), L, z, math.atan2(-7.5, 17), (1507.8+.3, 21.1+.6), 0) if False else None
     fixture(1518, 26, 156.3+fz(1518), UP)
     at(bunks(20.4, 7.4, **low), L, z, '+y', .65, 1563.4); at(lockers(2, 4.2, 3.8, 14.4), L, z, '+y', .65, 1579.4); hull_bunk(1541.6, 20, D=6.6, **low)
     at(seabag(), L, z, '+y', .7, 1586.6); fixture(1552, 11.5, 156.3+fz(1552), UP)

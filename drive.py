@@ -1,6 +1,6 @@
 """The moving parts from the engine to the screw: pistons, crossheads, connecting rods, valve eccentrics, crankshaft,
 tunnel shafting and propeller. Each is modelled in its resting place with the cranks as if every throw stood straight up;
-drive.js turns them. The shaft line is the drawing's; crank throw, rod lengths and valve gear are typical proportions.
+drive.js turns them. The shaft lies level (build.py says why); crank throw, rod lengths and valve gear are typical proportions.
 Cylinder bores and stroke are those of the Ocean class (24.5, 37 and 70 in by 48 in) and the revolutions are the Liberty's 76:
 both descend from the Sunderland tramp steamer, the kind of ship this is."""
 import math, numpy as np, trimesh
@@ -8,21 +8,21 @@ import build as B
 from build import add, rod, bx, prism, camera, nav, M, X0
 from below import bb, lathe, ring
 from materials import MAT
-CZ = 19.0                                                             # crankshaft height, where the drawn shaft meets the engine
+CZ = B.SHAFT                                                           # crankshaft height, where the drawn shaft meets the engine
 IN = 3.464/12; R, L = 24*IN, 24.0                                     # crank throw (48 in stroke), connecting rod
 CYL = [(793.9, 12.25*IN, 0), (766.2, 18.5*IN, 120), (738.5, 35*IN, 240)]       # HP, IP, LP from forward: place, bore radius, crank angle
 E_, VY, LV = 1.7, 15.6, 31.0                                          # eccentric throw, valve spindle's distance off centre, height of the link above the shaft
 Q = 7.8                                                               # eccentrics either side of each crank
 
 # Open the crankpits in the bedplate and the drawn casing, and hollow the cylinder block round the pistons.
-pits = [bx(x-8.7, x+8.7, -21, 21, 14.0, 30) for x, _, _ in CYL]+[bx(x-8.7, x+8.7, -11, 11, 9.6, 15) for x, _, _ in CYL]
-bores = [rod((x, 0, 62.6), (x, 0, 80.0), r+.7, 32) for x, r, _ in CYL]; glands = [rod((x, 0, 61), (x, 0, 63), 1.9, 16) for x, _, _ in CYL]
+pits = [bx(x-8.7, x+8.7, -21, 21, 25, 41) for x, _, _ in CYL]+[bx(x-8.7, x+8.7, -11, 11, 20.6, 26) for x, _, _ in CYL]
+bores = [rod((x, 0, 73.6), (x, 0, 91), r+.7, 32) for x, r, _ in CYL]; glands = [rod((x, 0, 72), (x, 0, 74), 1.9, 16) for x, _, _ in CYL]
 k = ('machinery', 'engine', 'engine')
 def carve(m):
     if not m.is_volume: return m
     return trimesh.boolean.difference([m, trimesh.boolean.union(pits+bores+glands, engine='manifold')], engine='manifold')
 B.parts[k] = [carve(m) for m in B.parts[k]]
-for x, r, _ in CYL: add('machinery', 'cylinder liners', 'metal', lathe([(r+.05, 0), (r+.05, 17.2)], (x, 0, 62.7), n=32))
+for x, r, _ in CYL: add('machinery', 'cylinder liners', 'metal', lathe([(r+.05, 0), (r+.05, 17.2)], (x, 0, 73.7), n=32))
 
 # ---- crankshaft: journals, webs, pins, eccentric sheaves, turning wheel, coupling
 def at_angle(m, deg): m.apply_transform(trimesh.transformations.rotation_matrix(math.radians(deg), (1, 0, 0), (0, 0, CZ))); return m   # deg clockwise from astern: +y is port, so a positive turn carries the top to starboard
@@ -47,22 +47,22 @@ for n, (x, r, ph) in enumerate(CYL):
         d = np.array((0, VY, LV)); d /= np.linalg.norm(d); o = np.array((x+q, 0, CZ))
         add('machinery', f'eccentric rod {g} {s}', 'steel', rod(o+d*3.9, (x+q, VY, CZ+LV), .6, 8), ring((x+q, 0, CZ), 3.65, .45, 20, axis='x'), rod((x+q-.9, VY, CZ+LV), (x+q+.9, VY, CZ+LV), 1.0, 10))
     add('machinery', 'valve link '+g, 'metal', bb(x-Q-.6, x+Q+.6, VY-.55, VY+.55, CZ+LV-.8, CZ+LV+.8)); add('machinery', 'valve spindle '+g, 'steel', rod((x, VY, CZ+LV), (x, VY, CZ+LV+14.5), .75, 10), bb(x-1.4, x+1.4, VY-1.2, VY+1.2, CZ+LV-1.4, CZ+LV+1.4))
-    add('machinery', 'valve chests', 'engine', bb(x-4.5, x+4.5, VY-2.6, 21, 61.5, 64))
+    add('machinery', 'valve chests', 'engine', bb(x-4.5, x+4.5, VY-2.6, 21, 72.5, 75))
 
-# ---- tunnel shafting: the drawn line, in lengths joined by bolted flanges
-A0, A1 = np.array((172.2, 0, 39.2)), np.array((722.1, 0, CZ)); u = (A1-A0)/np.linalg.norm(A1-A0); on = lambda x: A0+u*((x-172.2)/u[0])
+# ---- tunnel shafting: level, in lengths joined by bolted flanges
+A0, A1 = np.array((172.2, 0, CZ)), np.array((722.1, 0, CZ)); u = (A1-A0)/np.linalg.norm(A1-A0); on = lambda x: A0+u*((x-172.2)/u[0])
 add('machinery', 'propeller shaft', 'metal', rod(A0, A1, 1.85, 20)); side_, top = np.array((0, 1., 0)), np.cross((0, 1., 0), u)*-1
-def flange(x, r=4.2, t=1.5):                                             # none aft of 313, where the tunnel roof comes too close to the shaft
+def flange(x, r=4.2, t=1.5):
     c = on(x); out = [rod(c-u*t, c-u*.12, r, 22), rod(c+u*.12, c+u*t, r, 22)]
     for a in np.arange(8)*math.pi/4: o = c+(side_*math.cos(a)+top*math.sin(a))*3.15; out.append(rod(o-u*(t+.7), o+u*(t+.7), .42, 6))
     return out
 for x in (313, 405, 497, 589, 681, 719): add('machinery', 'propeller shaft', 'steel', *flange(x))
 for x in (313, 405, 497, 589, 681): c = on(x); add('machinery', 'propeller shaft', 'paint_white', bb(-9, 9, -.4, .4, 1.86, 1.98).apply_transform(trimesh.transformations.rotation_matrix(math.atan2(-u[2], u[0]), (0, 1, 0))).apply_translation(c+u*13))   # a painted stripe, to see her turning by
-add('machinery', 'thrust block', 'engine', bb(700, 712, -3.6, 3.6, 8, 17)); add('machinery', 'propeller', 'brass', *B.PROPELLER)
+add('machinery', 'thrust block', 'engine', bb(700, 712, -3.6, 3.6, 8, CZ-2)); add('machinery', 'propeller', 'brass', *B.PROPELLER)
 
 p = lambda x, y, z: [round((x-X0)*M, 5), round(z*M, 5), round(-y*M, 5)]
 nav['drive'] = dict(rpm=76, crank=p(722.1, 0, CZ), screw=p(*A0), shaft=[round(float(q), 6) for q in (u[0], u[2], 0)], throw=round(R*M, 5), rod=round(L*M, 5), ecc=round(E_*M, 5), ecch=round(LV*M, 5), eccz=round(-VY*M, 5), span=round(2*Q*M, 5),
                     cyl=[dict(x=p(x, 0, 0)[0], phase=ph) for x, _, ph in CYL], lead=115)
-camera('Below', 'Engine to screw', (478, -820, 40), (478, 0, 36), 34, orbit=True, cut=48)
-camera('Below', 'Cranks and rods', (752, -31, 24), (770, 2, 27), 70)
-camera('Below', 'Shaft couplings turning', (600, 8.6, 33), (560, -2, 22), 62)
+camera('Below', 'Engine to screw', (478, -820, 44), (478, 0, 40), 34, orbit=True, cut=48)
+camera('Below', 'Cranks and rods', (752, -31, 35), (770, 2, 38), 70)
+camera('Below', 'Shaft couplings turning', (600, 8.6, 34), (560, -2, 27), 62)

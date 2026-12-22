@@ -7,7 +7,7 @@ from trimesh.creation import cylinder
 from trimesh.transformations import rotation_matrix
 import build as B
 from build import (add, rod, pipe, rail, stairs, ladder, lamp, camera, panel, crate, dial, half, waterline, tank_top, tween_z, tz, fc_deck,
-                   main_hatches, tween_hatches, manholes, HW, HB)
+                   main_hatches, tween_hatches, manholes, HW, HB, SHAFT, LIFT, BOATS, BY, BW)
 rnd = random.Random(1933)
 
 # ---------------------------------------------------------------- small shapes
@@ -178,7 +178,7 @@ for x, y in hold_mh:
 manhole(*low_store, 66.8)
 
 # ---------------------------------------------------------------- engine and boiler room
-FL = 9.0; A, C = 80.6, 44.0                                               # floor plates; cylinder and middle platforms
+FL = 9.0; A, C = 80.6+LIFT, 44.0+LIFT                                               # floor plates; cylinder and middle platforms
 fl = B.outline(FL, 1.2, 706.4, 922.6); add('holds', 'engine room floor plates', 'plate', B.prism(fl, FL-.5, FL))
 for z, holes in ((A, [(748, -44.8, 776.5, -36.2)]), (C, [(752, -33.8, 779, -25.2)])):
     n = 'cylinder platform' if z == A else 'middle platform'; yi = 20.2 if z == A else 17.5
@@ -188,8 +188,9 @@ for z, holes in ((A, [(748, -44.8, 776.5, -36.2)]), (C, [(752, -33.8, 779, -25.2
         for s in (1, -1): add('machinery', 'platform rails', 'steel', rod((x, s*45.5, FL), (x, s*45.5, z-.5), .7, 8)) if z == A else None
     if z == C: add('machinery', 'platform rails', 'white', rail([(720, 18.2, z), (806, 18.2, z)], 11, 12), rail([(806, -18.2, z), (720, -18.2, z)], 11, 12))
 add('machinery', 'platform rails', 'white', rail([(776.5, -44.8, A), (748, -44.8, A), (748, -36.2, A), (776.5, -36.2, A)], 11, 9), rail([(752, -25.2, C), (779, -25.2, C), (779, -33.8, C), (752, -33.8, C)], 11, 9))
-add('machinery', 'engine room ladders', 'steel', stairs((752, 116.9), (776, A), (-33, -26), 17), stairs((776, A), (752, C), (-44, -37), 17), stairs((752, C), (777, FL), (-33, -26), 16))
+add('machinery', 'engine room ladders', 'steel', stairs((752, 116.9), (776, A), (-33, -26), 17), stairs((776, A), (752, C), (-44, -37), 17), stairs((752, C), (777, FL+LIFT), (-33, -26), 16))
 add('machinery', 'engine room ladders', 'white', rail([(752, -51.6, 116.9), (752, -34, 116.9)], 10, 9), rail([(752, -25, 116.9), (752, -7.2, 116.9), (722, -7.2, 116.9)], 10, 9))
+_n = {k: len(v) for k, v in B.parts.items()}                              # from here to the condenser, heights are for the engine as drawn
 # engine: triple expansion, over the drawn blocks. Cylinders HP, IP, LP from forward to aft
 for k, (x, r) in enumerate(((793.9, 9.5), (766.2, 11.5), (738.5, 13))):
     for s in (1, -1): add('machinery', 'cylinder lagging', 'lagging', lathe([(0, 0), (r, 0), (r, 17.4), (0, 17.4)], (x, s*(22.6-r), 62.4), n=24)); add('machinery', 'cylinder lagging', 'brass', *[lathe([(r+.15, 0), (r+.15, .9)], (x, s*(22.6-r), z), n=24) for z in (66, 75.5)])
@@ -204,9 +205,14 @@ add('machinery', 'starting platform', 'redlead', wheel((790, -23.5, 27), 5.4), w
 add('machinery', 'gauge board', 'furniture', bb(745, 769, -20.7, -19.9, 32, 41.5)); add('machinery', 'gauge board', 'dials', *[dial((748.6+k*5.6, -20.85, 37), (0, -1, 0), 2.5, 'br') for k in range(4)]); add('machinery', 'gauge board', 'brass', *[pipe([(748.6+k*5.6, -20.3, 34.5), (748.6+k*5.6, -20.3, 27), (748.6+k*5.6, -17, 26)], .25, 5) for k in range(4)])
 add('machinery', 'engine telegraph', 'brass', rod((800, -24.5, FL), (800, -24.5, 21), 1.3, 12), lathe([(0, -1.6), (4.4, -1.6), (4.4, 1.6), (0, 1.6)], (800, -24.5, 25.4), 'y', 20)); add('machinery', 'engine telegraph', 'dials', dial((800, -26.25, 25.4), (0, -1, 0), 4.1, 'tr')); add('machinery', 'engine telegraph', 'metal', rod((800, -24.5, 29.6), (800, -24.5, 60), .3, 6))
 add('machinery', 'engine room clock', 'dials', dial((707, -35, 66), (1, 0, 0), 4.2, 'tl')); add('machinery', 'engine room clock', 'brass', lathe([(4.6, 0), (4.6, .8), (4.2, .9)], (706.1, -35, 66), 'x', 20))
+for k_, v_ in B.parts.items():
+    for m_ in v_[_n.get(k_, 0):]: m_.apply_translation((0, 0, LIFT))
+add('machinery', 'engine seat', 'engine', bb(722, 803, -18.6, 18.6, FL-.5, 19.4), *[bb(x-.5, x+.5, s*18.6, s*24, FL-.2, 18.4) for x in range(724, 804, 13) for s in ((1, -1) if x < 742 or x > 806 else (1,))])
+PL = FL+LIFT; tread(744, 808, -38, -19.9, PL, 'machinery', 'starting platform floor'); add('machinery', 'engine room ladders', 'steel', stairs((-38, PL), (-49, FL), (794, 804), 4, 'y'))
+add('machinery', 'platform rails', 'white', rail([(744, -20.6, PL), (744, -38, PL), (794, -38, PL)], 11, 11), rail([(804, -38, PL), (808, -38, PL), (808, -20.6, PL)], 11, 9)); add('machinery', 'platform rails', 'steel', *[rod((x, -37.4, FL), (x, -37.4, PL-.5), .7, 8) for x in (745, 766, 787, 807)])
 # condenser and pumps, port side
 add('machinery', 'condenser', 'engine', lathe([(0, 0), (9.6, 0), (9.6, 2), (10.6, 2), (10.6, 3), (9.4, 3), (9.4, 63), (10.6, 63), (10.6, 64), (9.6, 64), (8, 67), (0, 68)], (730, 33, 25), 'x', 24), *[bb(x, x+3, 25, 41, FL, 18) for x in (740, 785)])
-add('machinery', 'condenser', 'lagging', pipe([(748, 19, 66), (748, 33, 64), (748, 33, 34)], 4.2, 16))
+add('machinery', 'condenser', 'lagging', pipe([(748, 19, 66+LIFT), (748, 33, 64+LIFT), (748, 33, 34)], 4.2, 16))
 for k, x in enumerate((742, 756, 770, 784)):
     add('machinery', 'pumps', 'engine', lathe([(3.4, 0), (3.4, 2), (2.6, 2.4), (2.6, 12), (3.2, 12), (3.2, 13.4), (1.2, 14), (1.2, 18), (2.7, 18.4), (2.7, 28), (3.1, 28), (3.1, 29.4), (0, 30)], (x, 58, FL), n=14)); add('machinery', 'pumps', 'steel', rod((x, 58, 23), (x, 58, 27), .5, 8), pipe([(x, 58, 14), (x, 64, 14), (x, 64, 30), (x, 68, 34)], .9, 8), rod((x-2.2, 58, 21), (x-2.2, 58, 28), .35, 5), rod((x+2.2, 58, 21), (x+2.2, 58, 28), .35, 5)); add('machinery', 'pumps', 'dials', dial((x, 54.9, 33), (0, -1, 0), 1.5, 'br'))
 # dynamos and switchboard
@@ -232,17 +238,17 @@ for y, s in ((12, -1), (-16.1, 1)):
     add('machinery', 'boiler gauges', 'dials', *[dial((x, f(1.7), 44), (0, s, 0), 2.6, 'br') for x in (860.3,)]); add('machinery', 'boiler gauges', 'brass', lathe([(2.9, 0), (2.9, s*1.6)], (860.3, y, 44), 'y', 18))
     add('machinery', 'oil burner pumps', 'engine', lathe([(3, 0), (3, 1.6), (2.2, 2), (2.2, 10), (2.8, 10.4), (2.8, 18), (0, 19)], (909, f(-16), FL), n=12), lathe([(4.5, 0), (4.5, 22), (3, 24), (0, 24.4)], (914, f(-30), FL), n=14)); add('machinery', 'oil burner pumps', 'lagging', lathe([(4.2, 2), (4.7, 2), (4.7, 20), (4.2, 20)], (914, f(-30), FL), n=14))
     # lagged crown and mountings
-    yc = 35.2 if s < 0 else -37; add('machinery', 'boiler mountings', 'brass', lathe([(1.5, 0), (1.5, 3), (2.4, 3.4), (1.2, 7), (.4, 8)], (872, yc, 74.2), n=12), wheel((872, yc, 83), 2, 'z', .25)); add('machinery', 'boiler mountings', 'lagging', pipe([(860, yc, 74), (860, yc, 88), (812, yc*.9, 92), (806, yc*.55, 84)], 2.4, 12))
-add('machinery', 'main steam pipe', 'lagging', pipe([(806, -20, 84), (806, 19, 84)], 2.6, 12), pipe([(806, -9, 84), (800, -9, 84), (797, -9, 80)], 2.2, 12))
+    yc = 35.2 if s < 0 else -37; add('machinery', 'boiler mountings', 'brass', lathe([(1.5, 0), (1.5, 3), (2.4, 3.4), (1.2, 7), (.4, 8)], (872, yc, 74.2), n=12), wheel((872, yc, 83), 2, 'z', .25)); add('machinery', 'boiler mountings', 'lagging', pipe([(860, yc, 74), (860, yc, 88), (812, yc*.9, 98), (806, yc*.55, 84+LIFT)], 2.4, 12))
+add('machinery', 'main steam pipe', 'lagging', pipe([(806, -20, 95), (806, 19, 95)], 2.6, 12), pipe([(806, -9, 95), (800, -9, 95), (797, -9, 91)], 2.2, 12))
 for y in (66, 63, -66): add('machinery', 'pipe runs', 'lagging', pipe([(708, y, 104), (920, y, 104)], 1.3, 10))
 for y, m in ((69.5, 'copper'), (-69.5, 'steel'), (-63, 'redlead')): add('machinery', 'pipe runs', m, pipe([(708, y, 108), (900, y, 108), (906, y, 104), (906, y, 14)], .7, 8))
 add('machinery', 'fire extinguishers and buckets', 'redlead', *[lathe([(1.5, 0), (2.2, 4.6), (2, 4.6)], (709 if k < 3 else 917, -50-6*k if k < 3 else 40-k*6, 24), n=10) for k in range(6)], lathe([(2, 0), (2, 8), (.6, 9.4), (.6, 10.4)], (709, -26, FL+4), n=12))
-for x, y, z in ((733, -33, 40), (775, -52, 41), (733, 52, 41), (780, 52, 41), (712, 0, 41), (770, -33, 77), (770, 33, 77), (860, -2, 78), (836, -2, 78), (890, -2, 78), (910, 40, 60), (910, -40, 60), (735, -40, 113), (735, 60, 113), (880, 62, 113), (880, -62, 113)):
+for x, y, z in ((733, -33, 51), (775, -52, 52), (733, 52, 52), (780, 52, 52), (712, 0, 52), (770, -33, 88), (770, 33, 88), (860, -2, 78), (836, -2, 78), (890, -2, 78), (910, 40, 60), (910, -40, 60), (735, -40, 113), (735, 60, 113), (880, 62, 113), (880, -62, 113)):
     cage_lamp('machinery', x, y, z, (0, 0, -1), 'engine')
     if (y, z) in ((-2, 78), (40, 60), (-40, 60)): add('machinery', 'lamp cords', 'wire', rod((x, y, z), (x, y, 138), .2, 5))
 # shaft tunnel: bearings, lamps, a duckboard
 for x in range(290, 700, 46):
-    zc = 39.2-(x-172.2)*20.2/549.9; zt = tank_top(x); add('holds', 'shaft bearings', 'engine', bb(x-4, x+4, -3.4, 3.4, zt, zc-1), lathe([(3, -3.6), (3, 3.6)], (x, 0, zc), 'x', 12), bb(x-3.6, x+3.6, -3.4, 3.4, zc-1.4, zc+.4)); add('holds', 'shaft bearings', 'brass', rod((x, 0, zc+2.6), (x, 0, zc+4.2), .7, 8))
+    zc = SHAFT; zt = tank_top(x); add('holds', 'shaft bearings', 'engine', bb(x-4, x+4, -3.4, 3.4, zt, zc-1), lathe([(3, -3.6), (3, 3.6)], (x, 0, zc), 'x', 12), bb(x-3.6, x+3.6, -3.4, 3.4, zc-1.4, zc+.4)); add('holds', 'shaft bearings', 'brass', rod((x, 0, zc+2.6), (x, 0, zc+4.2), .7, 8))
 for x in range(300, 700, 62): cage_lamp('holds', x, 11.3, min(33, tz(x)-5), (0, -1, 0), 'tunnel')
 add('holds', 'tunnel duckboard', 'wood', *[B.prism(B.sbox(262+k*20, 5, 281.5+k*20, 10.5), 0, .5, lambda x: tank_top(x)+.05) for k in range(22)])
 
@@ -383,17 +389,19 @@ def mouth(x, y, ztop, face, r=3.5):
 for x in (734.4, 766.0):
     for y in (25.8, -25.8): mouth(x, y, 199.5, 1)
 for y in (11.9, -12.3): mouth(138, y, 176.3, -1)
+# skid beams carry the after pair, which hang outboard of the boat deck
+add('boats', 'boat skids', 'white', *[bb(x-1.1, x+1.1, s*46.5, s*76, 159.4, 161.6) for x in (BOATS[0][0]+20, BOATS[0][1]-20) for s in (1, -1)])
 # boats: canvas covers over a ridge, chocks, gripes, oars lashed outboard
 for s in (1, -1):
-    for x0, x1, z0, z1 in ((651.3, 702.5, 163, 169.2), (784.1, 835.3, 163.2, 171.4)):
+    for x0, x1, z0, z1 in BOATS:
         L = x1-x0; V, F = [], []; n, m_ = 19, 6
         for t in (1-np.cos(np.linspace(0, math.pi, n)))/2:
-            e = min(t, 1-t)*L; w = 7.8*(1-(1-min(1, e/14))**1.9)+.05; zt = z1+2.0*(2*t-1)**4+.1; rg = 2.8*min(1, e/8)
-            for q in np.linspace(-1, 1, m_+1): V.append((x0+t*L, s*62.7+w*q, zt+rg*(1-abs(q))-(.9 if abs(q) == 1 else 0)+.12*math.sin(9*t*math.pi)*(1-abs(q))))
+            e = min(t, 1-t)*L; w = (BW+.25)*(1-(1-min(1, e/22))**1.9)+.05; zt = z1+2.0*(2*t-1)**4+.1; rg = 3.4*min(1, e/12)
+            for q in np.linspace(-1, 1, m_+1): V.append((x0+t*L, s*BY+w*q, zt+rg*(1-abs(q))-(.9 if abs(q) == 1 else 0)+.12*math.sin(9*t*math.pi)*(1-abs(q))))
         for i in range(n-1):
             for k in range(m_): p = i*(m_+1)+k; F += [(p, p+m_+1, p+1), (p+1, p+m_+1, p+m_+2)]
-        add('boats', 'boat covers', 'canvas', trimesh.Trimesh(V, F, process=False)); add('boats', 'boat chocks', 'wood', *[bb(x-1, x+1, s*62.7-6, s*62.7+6, 162, z0+1.6) for x in (x0+13, x1-13)] if x0 > 780 else [bb(x-1, x+1, s*62.7-5, s*62.7+5, z0-1.4, z0+1.6) for x in (x0+13, x1-13)])
-        add('boats', 'boat gripes', 'rope', *[pipe([(x, s*62.7-8, z1-1), (x, s*62.7, z1+3.1), (x, s*62.7+8, z1-1), (x, s*62.7+7, z0-.6)], .3, 5) for x in (x0+16, x1-16)]); add('boats', 'boat oars', 'spar', *[pipe([(x0+8, s*(54.2-k*.0), z1-2-k*1.1), (x1-14, s*54.2, z1-2-k*1.1)], .35, 6) for k in range(2)], *[bb(x1-14, x1-7, s*54.2-.15, s*54.2+.15, z1-2.8-k*1.1, z1-1.4-k*1.1) for k in range(2)])
+        add('boats', 'boat covers', 'canvas', trimesh.Trimesh(V, F, process=False)); add('boats', 'boat chocks', 'wood', *[bb(x-1, x+1, s*BY-6, s*BY+6, 162, z0+1.6) for x in (x0+20, x1-20)] if x0 > 780 else [bb(x-1, x+1, s*BY-5, s*BY+5, z0-1.4, z0+1.6) for x in (x0+20, x1-20)])
+        add('boats', 'boat gripes', 'rope', *[pipe([(x, s*BY-BW-.4, z1-1), (x, s*BY, z1+3.7), (x, s*BY+BW+.4, z1-1), (x, s*BY+BW-1.4, z0-.6)], .3, 5) for x in (x0+25, x1-25)]); add('boats', 'boat oars', 'spar', *[pipe([(x0+8, s*((BY-BW-.8)-k*.0), z1-2-k*1.1), (x1-14, s*(BY-BW-.8), z1-2-k*1.1)], .35, 6) for k in range(2)], *[bb(x1-14, x1-7, s*(BY-BW-.8)-.15, s*(BY-BW-.8)+.15, z1-2.8-k*1.1, z1-1.4-k*1.1) for k in range(2)])
 
 # ---------------------------------------------------------------- places to look from
 E_ = 18.5
@@ -401,11 +409,11 @@ camera('Deck', 'Foredeck from the forecastle', (1490, -30, 157.1+E_), (1120, -2,
 camera('Deck', 'Cargo hatches, looking forward', (932, -58, W+E_), (1200, -30, 146), 65)
 camera('Deck', 'Winches at the foremast', (1240, -46, W+17), (1266, 4, 146), 62)
 camera('Deck', 'Windlass and bell', (1492, 19, fc_deck(1494)+E_+1), (1540, -4, fc_deck(1540)), 68)
-camera('Deck', 'Lifeboats', (765, 53, 162+E_), (826, 64, 167), 62)
+camera('Deck', 'Lifeboats', (750, 43, 162+E_), (812, 61, 167), 66)
 camera('Deck', 'Side deck under the boats', (590, 64, W+E_), (720, 58, 149), 65)
 camera('Deck', 'Afterdeck', (568, 52, W+E_), (330, 8, 146), 62)
-camera('Below', 'Engine from the top platform', (712, -40, A+E_), (775, 0, 74), 70)
-camera('Below', 'Starting platform', (812, -52, FL+E_), (765, -16, 27), 66)
+camera('Below', 'Engine from the top platform', (712, -40, A+E_), (775, 0, 85), 70)
+camera('Below', 'Starting platform', (806, -36.6, PL+E_), (764, -25, 35), 74)
 camera('Below', 'Boiler fronts', (820, -2, FL+E_), (880, -2.4, 24), 78)
 camera('Below', 'Engine room from the gallery', (912, 58, 116.9+17.5), (780, -10, 50), 72)
 camera('Below', 'Shaft tunnel', (698, 7.4, 7.6+E_-1), (480, 0, 25), 70)

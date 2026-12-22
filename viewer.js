@@ -12,7 +12,7 @@ const LEVELS = [['whole', 'Whole ship', 0], ['bridge', 'Bridge', 1], ['super', '
 const WHOLE = [['Whole ship', 'Quarter'], ['Starboard side', 'Starboard'], ['Port side', 'Port'], ['Bow on', 'Bow'], ['Stern on', 'Stern'], ['From above', 'Above'], ['From below', 'Below']];
 const VIEWS = {Quarter: [.62, .3, .66], Starboard: [0, .06, 1], Port: [0, .06, -1], Bow: [1, .12, .0001], Stern: [-1, .1, .0001], Above: [0, 1, .0001], Below: [-.5, -.5, .7]};
 // Plans: [deck level, name, height the walls are cut at, the floor, how wide a room is shown, and the part worth showing if not all of her: middle, length], in metres above the keel.
-const PLANS = [['whole', 'Open decks', 21.6, 18.4, 26], ['bridge', 'Bridge', 18.1, 16.3, 13, [2, 22]], ['super', 'Boat deck', 16.1, 14.3, 13, [-6, 44]], ['main', 'Main deck', 14, 12.2, 13], ['tween', 'Tween deck', 11.3, 9.2, 25], ['holds', 'Holds and engine room', 8.8, .7, 26]];
+const PLANS = [['whole', 'Open decks', 22.7, 19.5, 26], ['bridge', 'Bridge', 18.9, 17.1, 13, [2, 22]], ['super', 'Boat deck', 16.5, 14.7, 13, [-6, 44]], ['main', 'Main deck', 14, 12.2, 13], ['tween', 'Tween deck', 11.3, 9.2, 25], ['holds', 'Holds and engine room', 8.8, .7, 26]];
 // The whole ship from the side: [name, how far to starboard of the middle she is sliced]. The eye is to starboard; 99 leaves her whole.
 const SIDES = [['Side, down the middle', .35], ['Side, starboard cabins', 3.2], ['Side, port cabins', -3.2], ['Side, outside', 99]];
 // She is long, so each plan can jump to a part of her: [name, middle, length].

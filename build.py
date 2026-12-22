@@ -19,6 +19,11 @@ X0 = (104.5 + 1601.1) / 2
 HB = 77.27                                  # half beam
 Z = dict(main=139.0, bulwark=149.5, boat=162.0, bridge=185.2, flying=209.2, water=KEEL - 2275.7)
 
+# Corrections to the drawing. Its shaft climbs six feet from the engine to the screw; here the screw sits lower and the engine
+# higher, so the shaft lies level and clears the tunnel roof. Its lifeboats are under 15 feet; these are 23, the size for 25 people.
+SHAFT, LIFT = 30.0, 11.0                    # height of the shaft; how far the engine is raised to meet it
+BOATS = [(632.0, 711.6, 163, 172.6), (764.4, 844.0, 163.2, 173.0)]; BY, BW = 61.4, 12.0       # ends, keel and gunwale; centreline and half-beam
+
 from materials import CELL
 page = pymupdf.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'blueprint.ai'))[0]
 drawings = page.get_drawings()
@@ -211,7 +216,8 @@ ap = np.vstack([[(157.1, KEEL-2289.1)], bez([(159.3, 2289.7), (160.8, 2288), (16
                 bez([(180.4, 2290.1), (186.8, 2299), (185.2, 2314.9), (181, 2314.9)], 12), bez([(181, 2321), (185.6, 2321), (187.6, 2333.1), (183.3, 2341.1)], 12),
                 bez([(183.3, 2341.1), (181, 2345.5), (175.9, 2350.2), (169.2, 2349.9)], 10), bez([(169.2, 2349.9), (162.8, 2349.6), (158.9, 2345), (158.2, 2344.2)], 8), [(157.1, 2343)]])
 ap[1:, 1] = KEEL - ap[1:, 1]
-add('hull', 'stern frame', 'hull', side(polys(frame.difference(Polygon(ap).buffer(0)))[0], -1.7, 1.7), rod((172.2, 0, 39.2), (192, 0, 39.2), 3.05, 20))
+ap[:, 1] = np.interp(ap[:, 1], [0, 7.4, 36.3, 42.4, 73.2, 108], [0, 5.2, 27, 33, 66, 108])       # the opening follows the lowered screw
+add('hull', 'stern frame', 'hull', side(polys(frame.difference(Polygon(ap).buffer(0)))[0], -1.7, 1.7), rod((172.2, 0, SHAFT), (192, 0, SHAFT), 3.05, 20))
 
 # bulwark: top edge follows the heavy line in the profile
 top_line = np.array([(104.5, 149.5), (133.1, 149.5), (143.7, 158.6), (257.2, 158.6), (266.7, 149.5), (763.5, 149.5), (763.6, 139), (773.6, 139), (773.7, 149.5), (1474.7, 149.5)]
@@ -247,15 +253,15 @@ def blade(ang):
     w = 3.6*np.sin(np.pi*np.clip((r+3)/23, 0, 1))+.6                      # developed width, not in the drawing
     c = 164.5-.16*r; dx = v[:, 0]-c; half_w = np.maximum(1, 4.3-.06*r)
     s = dx/half_w; m.vertices = np.c_[c+.55*w*s, w*1.25*s+v[:, 1], r+3.5]
-    m.apply_transform(trimesh.transformations.rotation_matrix(ang, (1, 0, 0))); m.apply_translation((0, 0, 39.2)); return m
+    m.apply_transform(trimesh.transformations.rotation_matrix(ang, (1, 0, 0))); m.apply_translation((0, 0, SHAFT)); return m
 bl = np.array(Polygon(bl).buffer(0).segmentize(2).exterior.coords)
-PROPELLER = [*[blade(k*math.pi/2) for k in range(4)], rod((160.1, 0, 39.2), (172.2, 0, 39.2), 4.95, 20)]        # the moving parts are put together in drive.py
+PROPELLER = [*[blade(k*math.pi/2) for k in range(4)], rod((160.1, 0, SHAFT), (172.2, 0, SHAFT), 4.95, 20)]        # the moving parts are put together in drive.py
 
 # ---------------------------------------------------------------- decks
 tween_aft = lambda x: KEEL - np.interp(x, [153.2, 706.1], [2249.4, 2254.3])
 tween_z = lambda x: tween_aft(x) if x < 710 else KEEL-2254.4
 main_hatches = [(272.2, 400.1), (438.3, 566.2), (942.3, 1070.3), (1111.9, 1239.8), (1277.0, 1404.9)]
-tween_hatches = [(297.6, 379.9), (462.8, 545.2), (963.8, 1046.2), (1132.2, 1214.6), (1301.6, 1383.9)]
+tween_hatches = main_hatches                                              # drawn a third shorter; cargo has to drop straight through both
 HW = 41.2
 cut = [sbox(a, -HW, b, HW) for a, b in main_hatches] + [sbox(1442.9, -12.6, 1468.1, 12.6), sbox(727.9, -18.8, 752.8, 18.8), sbox(202.9, -5.4, 228, 5.4),
        LineString([(826.2, 0), (826.21, 0)]).buffer(10.2)]
@@ -275,7 +281,7 @@ for x0, x1 in ((153, 705.8), (923.2, 1601)):
     add('tween deck', 'tween deck', 'plate', prism(g, -.8, 0, tween_z))
 for a, b in tween_hatches:
     n = 6; g = (b-a)/n; z = tween_z((a+b)/2)
-    add('tween deck', 'tween hatch coamings', 'steel', prism(sbox(a, -HW, b, HW).exterior.buffer(.6, join_style=2), z-3, z+3))
+    add('tween deck', 'tween hatch coamings', 'steel', prism(sbox(a, -HW, b, HW).exterior.buffer(.6, join_style=2), z-3, z+.9))      # flush, so cargo can be worked across it
     add('hatch covers', 'tween hatch covers', 'wood', *[bx(a+k*g+.25, a+(k+1)*g-.25, -HW, HW, z+.2, z+1.2) for k in range(n)])
 for x, y in manholes: z = tween_z(x); add('tween deck', 'manholes', 'steel', rod((x, y, z), (x, y, z+1.2), 4.4, 20))
 # engine room gallery, at the dashed line under the main deck
@@ -458,8 +464,8 @@ DAVITS, BOOMS = [], []
 def boat(x0, x1, y, z0, z1):
     L = x1-x0; n = 25; V, F = [], []; ts = (1-np.cos(np.linspace(0, math.pi, n)))/2; m_ = 8
     for t in ts:
-        e = min(t, 1-t)*L; w = 7.55*(1-(1-min(1, e/14))**1.9)
-        zt = z1+2.0*(2*t-1)**4; zb = z0+(z1-z0)*.62*(1-min(1, e/9))**2
+        e = min(t, 1-t)*L; w = BW*(1-(1-min(1, e/22))**1.9)
+        zt = z1+2.0*(2*t-1)**4; zb = z0+(z1-z0)*.62*(1-min(1, e/14))**2
         for k in range(m_+1):
             a = math.pi*k/m_; c, s = math.cos(a), math.sin(a); V.append((x0+t*L, y+w*np.sign(c)*abs(c)**.6, zt-(zt-zb)*s**.7))
     q = m_+1
@@ -468,10 +474,10 @@ def boat(x0, x1, y, z0, z1):
         F += [(i*q, (i+1)*q, i*q+m_), ((i+1)*q, (i+1)*q+m_, i*q+m_)]
     m = trimesh.Trimesh(V, F, process=True); m.update_faces(m.nondegenerate_faces()); m.fix_normals(); return m
 for s in (1, -1):
-    for x0, x1, da, db, z0, z1 in ((651.3, 702.5, 661.8, 696.4, 163, 169.2), (784.1, 835.3, 794.7, 829.2, 163.2, 171.4)):
-        add('boats', 'lifeboats', 'boat', boat(x0, x1, s*62.7, z0, z1))
-        for x in (da, db):
-            ztop = 183.5; arc = [(x, s*(75.8-12.6*(1-math.cos(a))), ztop-9+9*math.sin(a)) for a in np.linspace(0, math.pi/2, 7)]
+    for x0, x1, z0, z1 in BOATS:
+        add('boats', 'lifeboats', 'boat', boat(x0, x1, s*BY, z0, z1))
+        for x in (x0+16, x1-16):
+            ztop = 183.5; arc = [(x, s*(75.8-(75.8-BY)*(1-math.cos(a))), ztop-9+9*math.sin(a)) for a in np.linspace(0, math.pi/2, 7)]
             add('boats', 'davits', 'white', pipe([(x, s*75.8, 139)]+arc, .75, 8)); DAVITS.append((x, s, arc[-1][1], arc[-1][2], z1))
 
 # ---------------------------------------------------------------- masts, booms, aerial
@@ -512,8 +518,8 @@ for z, layer in ((185.2, 'bridge deck'), (209.2, 'flying bridge')):    # wheel a
 
 # ---------------------------------------------------------------- engine and boilers
 ez = lambda y: KEEL-y
-add('machinery', 'engine', 'engine', bx(721.1, 804.9, -19.8, 19.8, ez(2295.4), ez(2276.7)), bx(722.1, 802, -17, 17, ez(2343.2), ez(2331.1)), bx(720.4, 804.9, -19.8, 19.8, ez(2349.1), ez(2343.2)))
-for a, b in ((723.4, 732.6), (749.7, 759.1), (776.3, 785.4)): add('machinery', 'engine', 'engine', bx(a, b, -15, -9, ez(2334.4), ez(2295.4)), bx(a, b, 9, 15, ez(2334.4), ez(2295.4)))
+add('machinery', 'engine', 'engine', bx(721.1, 804.9, -19.8, 19.8, ez(2295.4)+LIFT, ez(2276.7)+LIFT), bx(722.1, 802, -17, 17, ez(2343.2)+LIFT, ez(2331.1)+LIFT), bx(720.4, 804.9, -19.8, 19.8, ez(2349.1)+LIFT, ez(2343.2)+LIFT))
+for a, b in ((723.4, 732.6), (749.7, 759.1), (776.3, 785.4)): add('machinery', 'engine', 'engine', bx(a, b, -15, -9, ez(2334.4)+LIFT, ez(2295.4)+LIFT), bx(a, b, 9, 15, ez(2334.4)+LIFT, ez(2295.4)+LIFT))
 bs = [(821.1, 2349.4), (821.1, 2346.9), (824, 2344.1), (823.8, 2327.6), (824.3, 2327.6), (824.3, 2309.1), (822.8, 2309.1), (822.8, 2304.3), (823.8, 2304.3), (823.8, 2288), (828, 2283.1), (890, 2283.1), (894.5, 2285.5), (896.3, 2289.5),
       (896.3, 2304.3), (897.8, 2304.3), (897.8, 2309.1), (896.4, 2309.1), (896.4, 2327.6), (896.9, 2327.6), (896.9, 2344.1), (899.6, 2346.9), (899.6, 2349.4)]
 for y0, y1, n in ((12, 58.5, 'port boiler'), (-58, -16.1, 'starboard boiler')):
@@ -521,4 +527,4 @@ for y0, y1, n in ((12, 58.5, 'port boiler'), (-58, -16.1, 'starboard boiler')):
     for x in (836.9, 852.5, 868.2, 883.8):
         for y, s in ((y0, -1), (y1, 1)): add('machinery', n, 'brass', rod((x, y-.2*s, ez(2334.4)), (x, y+.8*s, ez(2334.4)), 1.8, 14))
     yc = (y0+y1)/2; add('machinery', 'uptakes', 'stack', pipe([(840, yc, ez(2284)), (838, yc*.8, 84), (828, yc*.12, 104)], 5.2, 16))
-    add('machinery', 'steam pipes', 'brass', pipe([(804, yc*.3, ez(2286)), (811, yc*.4, ez(2286)), (814, yc*.55, ez(2278)), (818, yc*.7, ez(2292)), (826, yc*.8, ez(2292))], 1.7, 10))
+    add('machinery', 'steam pipes', 'brass', pipe([(804, yc*.3, ez(2286)+LIFT), (811, yc*.4, ez(2286)+LIFT), (814, yc*.55, ez(2278)+LIFT*.6), (818, yc*.7, ez(2292)), (826, yc*.8, ez(2292))], 1.7, 10))
