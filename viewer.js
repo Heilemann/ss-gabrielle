@@ -153,7 +153,7 @@ function tick(t) {
     orbit.update();
   }
   if (!live && !dirty) return; dirty = false;
-  const far = cam.position.length(), aboard = spot || walker?.active; cam.near = aboard ? .1 : Math.max(.3, (far - 80) * .5); cam.far = wet() ? 42000 : far + 120; cam.updateProjectionMatrix();
+  const far = cam.position.length(), aboard = spot || walker?.active; cam.near = aboard ? .1 : Math.max(.3, Math.min((far - 80) * .5, wet() ? Math.abs(cam.position.y) * .6 : 1e4)); cam.far = wet() ? 42000 : far + 120; cam.updateProjectionMatrix();
   const h = sea?.hemi, i = indoors(t, dt), hi = h?.intensity, ei = scene.environmentIntensity; if (wet()) { h.intensity *= 1 - .62 * i; scene.environmentIntensity *= 1 - .75 * i }
   gl.render(scene, cam); if (wet()) { h.intensity = hi; scene.environmentIntensity = ei } place();
   // Ease the resolution down if the machine cannot keep up.
@@ -227,7 +227,7 @@ async function start(saved) {
     document.fonts?.ready.then(() => { for (const l of labels) { l.el.hidden = false; l.w = l.el.offsetWidth } draw() });
     const groups = [...new Set(nav.cameras.map(c => c.group))]; nav.cameras.unshift(...WHOLE.map(([name, view]) => ({group: 'Whole ship', name, view}))); groups.unshift('Whole ship'); nav.cameras.sort((a, b) => groups.indexOf(a.group) - groups.indexOf(b.group));
     const free = new Option('Free view', ''); free.hidden = true; $('spot').append(free, ...groups.map(q => { const o = document.createElement('optgroup'); o.label = q; nav.cameras.forEach((c, i) => c.group === q && o.append(new Option(c.name, i))); return o }));
-    if (S) { sea = S.createSea({scene, ship, renderer: gl, camera: cam, nav}); $('weather').append(...sea.WEATHERS.map(w => new Option(w, w))) }
+    if (S) { sea = S.createSea({scene, ship, renderer: gl, camera: cam, nav}); for (const m of meshes) sea.frost?.(m.userData.m); $('weather').append(...sea.WEATHERS.map(w => new Option(w, w))) }
     if (D) drive = D.createDrive({meshes, nav});
     if (W) { wires = W.createWires({ship, nav}); for (const m of wires.materials) m.clippingPlanes = clip }
     if (K) { walker = K.createWalker({camera: cam, dom: canvas, ship, meshes: meshes.filter(m => !/, lowered/.test(m.userData.n)), nav, ui: {labels: labels.map(l => ({name: l.n, layer: l.k, p: l.p})), root: stage}}); walker.onexit = walked; (window.requestIdleCallback || setTimeout)(() => walker.prepare()) } else $('walk').hidden = true;

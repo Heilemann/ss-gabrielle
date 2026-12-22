@@ -172,7 +172,7 @@ export function createWeather(kit) {
   // ---------------------------------------------------------------- what falls. Nothing is drawn under a roof: the roof map says how high the ship stands at each spot.
   const ROOF = /* glsl */`uniform sampler2D uRoof; uniform mat4 uShipInv;
     float open(vec3 w){ vec3 q = (uShipInv * vec4(w, 1.)).xyz; vec2 t = vec2(q.x / ${(2 * RX).toFixed(1)} + .5, .5 - q.z / ${(2 * RZ).toFixed(1)}); return any(lessThan(t, vec2(0.))) || any(greaterThan(t, vec2(1.))) ? 1. : step(textureLod(uRoof, t, 0.).r + .02, q.y); }`;
-  const air = {uTex: sky.uTex, uSquall: sky.uSquall, uHaze: sky.uHaze, uTime: sky.uTime, uDens: shared.uDens, uShipInv: shared.uShipInv, uRoof: {value: roof.texture}, uPx: {value: 1}};
+  const air = {uTex: sky.uTex, uSquall: sky.uSquall, uHaze: sky.uHaze, uTime: sky.uTime, uDens: shared.uDens, uShipInv: shared.uShipInv, uRoof: {value: roof.texture}, uPx: {value: 1}, uLamp: {value: 0}};
   const flakeCol = {value: V()}, dropCol = {value: V()};
 
   // Flakes and drops: a box of them kept in front of the camera. They hold their places in the world while the box moves, so
@@ -184,9 +184,9 @@ export function createWeather(kit) {
     const g = new T.InstancedBufferGeometry(), S = new Float32Array(count * 4), r = rng(seed); for (let i = 0; i < S.length; i++) S[i] = r(); g.index = card.index; g.setAttribute('position', card.attributes.position); g.setAttribute('aS', new T.InstancedBufferAttribute(S, 4)); g.instanceCount = count;
     const four = () => CLASSES.map(() => V()), u = {...air, uShift: {value: four()}, uVel: {value: four()}, uBox: {value: V(...box)}, uMid: {value: V()}, uAmt: {value: 0}, uColor: color, uWide: {value: new T.Vector3(...wide, least)}, uShut: {value: shutter}, uSway: {value: new T.Vector2(...sway)}, uStrength: {value: strength}, uNear: {value: new T.Vector2(...clear)}};
     const mat = new T.ShaderMaterial({transparent: true, depthWrite: false, fog: false, side: T.DoubleSide, uniforms: u,
-      vertexShader: `attribute vec4 aS; uniform vec3 uShift[4], uVel[4], uBox, uMid, uWide; uniform vec2 uSway, uNear; uniform float uAmt, uPx, uTime, uShut, uStrength, uDens; uniform sampler2D uTex; ${SQUALL} ${ROOF}
-        varying vec2 vP; varying float vL, vA, vK, vUp, vW; flat varying float vS;
-        void main(){ gl_Position = vec4(2., 2., 2., 1.); vP = vec2(0.); vL = vA = vK = vS = vUp = vW = 0.;
+      vertexShader: `attribute vec4 aS; uniform vec3 uShift[4], uVel[4], uBox, uMid, uWide; uniform vec2 uSway, uNear; uniform float uLamp, uAmt, uPx, uTime, uShut, uStrength, uDens; uniform sampler2D uTex; ${SQUALL} ${ROOF}
+        varying vec2 vP; varying float vL, vA, vK, vUp, vW, vLamp; flat varying float vS;
+        void main(){ gl_Position = vec4(2., 2., 2., 1.); vP = vec2(0.); vL = vA = vK = vS = vUp = vW = vLamp = 0.;
           int c = gl_InstanceID & 3; float r = aS.w, r2 = fract(r * 97.13), r3 = fract(r * 413.7), r4 = fract(r * 1597.3);
           vec3 p = mod(aS.xyz * uBox + uShift[c] - uMid + .5 * uBox, uBox) - .5 * uBox; vec3 e = abs(p) / uBox; p += uMid; vec3 v = uVel[c];
           float s = squall(p.xz); if (r3 > uAmt * mix(1., .22 + 1.15 * s, uSquall.w)) return;
@@ -196,12 +196,13 @@ export function createWeather(kit) {
           vec4 A = viewMatrix * vec4(p, 1.), B = viewMatrix * vec4(q, 1.); if (A.z > -.12 || B.z > -.12) return;
           float w = mix(uWide.x, uWide.y, r2 * r2) * .5, h = max(w, uWide.z * .5 * -A.z / uPx); vec2 D = A.xy / -A.z - B.xy / -B.z; float L = length(D); D = L > 1e-6 ? D / L : vec2(0., 1.);
           if (L * -A.z < h * .6) { float t = r * 6.283 + uTime * (r4 - .5) * 3.; D = vec2(cos(t), sin(t)); }
-          vW = smoothstep(.75, 1., w / h); vL = .5 * L * -A.z / h; vP = position.xy * vec2(1., 1. + vL); vS = r; vA = a * uStrength * mix(.55, 1., w / h) * mix(1., .72, smoothstep(0., 14., vL)); vK = d * uDens; vK = 1. - exp(-vK * vK); vUp = smoothstep(.0, .22, (p.y - cameraPosition.y) / d);
+          vW = smoothstep(.75, 1., w / h); vL = .5 * L * -A.z / h; vP = position.xy * vec2(1., 1. + vL); vS = r; vA = a * uStrength * mix(.55, 1., w / h) * mix(1., .72, smoothstep(0., 14., vL)); vK = d * uDens; vK = 1. - exp(-vK * vK); { vec3 o = (uShipInv * vec4(p, 1.)).xyz; vLamp = uLamp * (.3 + r3) * smoothstep(9., 0., length(max(abs(o.xz) - vec2(60., 5.5), 0.))) * smoothstep(25., 14., o.y); }   // after dark the deck lamps catch it
+          vUp = smoothstep(.0, .22, (p.y - cameraPosition.y) / d);
           vec4 E = position.y > 0. ? A : B; float hh = h * E.z / A.z; E.xy += (D * position.y + vec2(D.y, -D.x) * position.x * ${shape ? '(1. - .5 * r3 * abs(sin(uTime * (1. + 3. * r4) + r * 40.)))' : '1.'}) * hh; gl_Position = projectionMatrix * E; gl_Position.z = max(gl_Position.z, -.999 * gl_Position.w); }`,
-      fragmentShader: `uniform vec3 uColor, uHaze; varying vec2 vP; varying float vL, vA, vK, vUp, vW; flat varying float vS;
+      fragmentShader: `uniform vec3 uColor, uHaze; varying vec2 vP; varying float vL, vA, vK, vUp, vW, vLamp; flat varying float vS;
         void main(){ vec2 q = vec2(vP.x, sign(vP.y) * max(abs(vP.y) - vL, 0.)); float r = length(q);
           ${shape ? 'if (vL < 3.) { float t_ = atan(q.y, q.x); r *= 1. + (.20 * sin(t_ * 3. + vS * 50.) + .13 * sin(t_ * 5. + vS * 170.) + .08 * sin(t_ * 9. + vS * 90.) + .41) * (1. - vL / 3.); }' : ''}
-          float t = vP.y / (1. + vL), thin = 1. - smoothstep(1., 5., vL) * vW * .38 * (1. - t); r /= thin; float a = smoothstep(1., ${shape ? '.3' : '.1'}, r) * mix(1., .30 + .70 * smoothstep(-1., .6, t), smoothstep(1., 5., vL)) * vA * (1. - vK); if (a < .004) discard; gl_FragColor = vec4(mix(mix(uColor * (.82 + .34 * fract(vS * 77.)), uHaze * .5, vUp * step(.45, fract(vS * 31.)) * .8), uHaze, vK), a)   /* against the sky half of them show dark */; ${OUT} }`});
+          float t = vP.y / (1. + vL), thin = 1. - smoothstep(1., 5., vL) * vW * .38 * (1. - t); r /= thin; float a = smoothstep(1., ${shape ? '.3' : '.1'}, r) * mix(1., .30 + .70 * smoothstep(-1., .6, t), smoothstep(1., 5., vL)) * vA * (1. - vK); if (a < .004) discard; gl_FragColor = vec4(mix(mix(uColor * (.82 + .34 * fract(vS * 77.)), uHaze * .5, vUp * step(.45, fract(vS * 31.)) * .8) + vec3(.34, .25, .15) * vLamp, uHaze, vK), a)   /* against the sky half of them show dark */; ${OUT} }`});
     const m = new T.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 30; m.visible = false; group.add(m); return {m, u, box, wind, down, sway, shut: shutter};
   }
   const snow = [
@@ -309,7 +310,7 @@ export function createWeather(kit) {
     const w = weather, blow = smooth(8, 20, w.wind), lift = Math.max(smooth(.1, .8, w.snow), smooth(.2, .8, w.fog)); shared.uDens.value = 1.55 / w.visibility * mix(1, mix(.42, .5, smooth(.1, .8, w.snow)), lift);
     thick.uSnow.value = smooth(.05, 1, w.snow) * mix(.0085, .0055 * breath, blow); thick.uRain.value = w.rain * .0021; thick.uBank.value = smooth(.35, .95, f * (1 - w.snow)) * .013;
     flakeCol.value.copy(shared.uAmb.value).multiplyScalar(mix(1.5, 2.8, storm)).addScaledVector(sky.uSunCol.value, .06); dropCol.value.copy(shared.uAmb.value).multiplyScalar(1.45);
-    sky.uAurora.value = sky.uStars.value * smooth(.6, .3, c) * (1 - f) * .9; sky.uIce.value = smooth(.5, .3, c) * smooth(34, 28, w.air) * smooth(-1, 4, a); sky.uScud.value.z = smooth(.55, .85, c) * smooth(8, 20, w.wind) * (1 - storm * .5);
+    air.uLamp.value = smooth(3, -7, a); sky.uAurora.value = sky.uStars.value * smooth(.6, .3, c) * (1 - f) * .9; sky.uIce.value = smooth(.5, .3, c) * smooth(34, 28, w.air) * smooth(-1, 4, a); sky.uScud.value.z = smooth(.55, .85, c) * smooth(8, 20, w.wind) * (1 - storm * .5);
   }
   const fog = new T.FogExp2(0xffffff, .0001), ORIGIN = new T.Vector2(), ahead = V();
   /** three.js mixes fog in after tone mapping, so its colour has to be tone mapped here to match the sky. */
