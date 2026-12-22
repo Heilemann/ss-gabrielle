@@ -203,7 +203,8 @@ export function createWires({ship, nav}) {
       else if (q.idx) q.idx.forEach((id, j) => { const f = 4.5 * Math.exp(-(((j - i) * q.seg) ** 2) / .6) + 1.2; if (w[id]) for (let a = 0; a < 3; a++) v[3 * id + a] += ray.direction.getComponent(a) * f });
       else { const s = (i + .5) / q.n; va.copy(ray.direction).addScaledVector(q.dir, -ray.direction.dot(q.dir)); for (let m = 1; m <= MODES; m++) for (let a = 0; a < 3; a++) q.z[(m - 1) * 6 + 3 + a] += va.getComponent(a) * 2.4 / m * Math.sin(m * Math.PI * s) }
     }
-    return {name: (c?.hoist ? 'Signal flags' : (q || c).q.name), distance: best.distance, point: point.applyMatrix4(ship.matrixWorld)};
+    const ends = !c && q.q.pts, long = ends ? Math.hypot(...ends[0].map((a, k) => a - ends.at(-1)[k])) : 0;
+    return {name: (c?.hoist ? 'Signal flags' : (q || c).q.name), long, distance: best.distance, point: point.applyMatrix4(ship.matrixWorld)};
   }
   return {update, group, setVisible(on) { group.visible = on }, pick: r => pick(r, false), poke: r => pick(r, true),
     /** Hide the lines belonging to these layers, as the deck opener does with meshes: ['rigging', 'boats', 'fittings']. */

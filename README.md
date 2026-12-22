@@ -46,6 +46,12 @@ blender -b -P to_blend.py -- gabrielle.glb gabrielle.blend
 
 `textures/generate.py` makes new originals through OpenRouter, which costs money. It reads the key from the file named in `OPENROUTER_KEY_FILE`.
 
+## Sound
+
+`sound.js` makes everything you hear, from the clips in `sounds/`. Rays from the ear measure the space around it: that sets the echo, how much weather gets in and whether you are in the lee. The crank angle strikes the engine, the bow booms when it meets a wave, and the rigging sings at the pitch its thickness gives it in that wind. Sound starts at the first click, and M or the corner button turns it off.
+
+`FAL_KEY=... python sounds.py RAW` generates the clips once into RAW, then levels and packs them. The bell's ring, the steam whistle, the sleet, the refrigerating plant and the steering engine are worked out in code.
+
 ## Hosting
 
 `./deploy.sh` builds `site/` and uploads it to Cloudflare Workers Static Assets with Wrangler (`./deploy.sh --dry-run` only checks it). Anyone with the address can open it; search engines are asked to stay away. The ship goes up gzipped, because Cloudflare takes no file over 25 MB.

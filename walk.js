@@ -166,11 +166,11 @@ const DECKS = [[16.7, 'Bridge deck'], [19.1, 'Flying bridge'], [14.3, 'Boat deck
 export function createWalker({camera, dom, ship, meshes, nav, ui = {}}) {
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, keys = new Set(), pad = {x: 0, y: 0};
   const p = {x: 0, y: 0, z: 0}, safe = {x: 0, y: 0, z: 0}, eye = new T.Vector3(), quat = new T.Quaternion(), eul = new T.Euler(0, 0, 0, 'YXZ'), q0 = new T.Quaternion();
-  let stoop = EYE, rules = null, making = null, yaw = -Math.PI / 2, pitch = 0, eyeY = 0, bob = 0, pace = 0, on = null, move = null, press = 0, place = '', tick = 0, looking = null, lockBad = false, saved = null, ready = false, latch = 0, side = 0, inside = 0;
+  let trod = -1, stoop = EYE, rules = null, making = null, yaw = -Math.PI / 2, pitch = 0, eyeY = 0, bob = 0, pace = 0, on = null, move = null, press = 0, place = '', tick = 0, looking = null, lockBad = false, saved = null, ready = false, latch = 0, side = 0, inside = 0;
 
   const torch = new T.SpotLight(0xffe2b0, 0, 16, .52, .6, 1.4); torch.name = 'torch'; ship.add(torch, torch.target);
   const W = {
-    active: false, onexit: null, sheltered: false, eye,
+    active: false, onexit: null, onstep: null, sheltered: false, eye,
     /** Builds the collision trees ahead of time. Call it when the page is idle and the first step aboard is instant. */
     prepare() { return making ||= buildWorld(meshes, ship, nav).then(w => { return pause().then(() => W.rules = rules = makeRules(w, nav)) }) },
     async enter(at, target) {
@@ -207,6 +207,7 @@ export function createWalker({camera, dom, ship, meshes, nav, ui = {}}) {
       } else { pace *= 1 - Math.min(1, dt * 9); press = 0 }
       if (!on && !move) { if (!isFinite(p.x + p.y + p.z) || p.y < -.5 || Math.abs(p.z) > 9 || Math.abs(p.x) > 68) Object.assign(p, safe); else Object.assign(safe, p) }
       eyeY += (p.y - eyeY) * (Math.abs(p.y - eyeY) > 1.2 ? 1 : 1 - Math.exp(-dt * (on || move ? 40 : 13)));
+      const tread = Math.floor((bob * 4.1 - 4.71) / 6.2832); if (tread !== trod) { trod = tread; W.onstep?.(on?.kind === 'stair' ? 'stairs' : rules.cast(p.x, p.y + .4, p.z, 0, -1, 0, .9)?.mesh, {climbing: on?.kind === 'ladder', fast}) }         // a foot comes down as the head dips
       let roof = EYE; if (!on) for (const a of [0, .3]) { const h = rules.cast(p.x + (go > .1 ? dx * a : 0), p.y + 1.2, p.z + (go > .1 ? dz * a : 0), 0, 1, 0, .62); if (h) roof = Math.min(roof, 1.2 + h.d - .13) }
       stoop += (roof - stoop) * (1 - Math.exp(-dt * 12));
       if ((tick -= dt) <= 0) { tick = .25; const up = rules.cast(p.x, p.y + 1.5, p.z, 0, 1, 0, 9); W.sheltered = !!up && !/boom|masts|rails|davit|lifeboat|ventilator/i.test(up.mesh); place = name(); say(place) }

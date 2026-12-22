@@ -64,7 +64,7 @@ function swings(list) {
 }
 const paper = new T.MeshLambertMaterial({color: 0x2f4bab, side: T.DoubleSide, clippingPlanes: clip, polygonOffset: true, polygonOffsetFactor: .6, polygonOffsetUnits: 1});
 
-const meshes = []; let nav = {cameras: [], lamps: [], drawn: []}, labels = [], drawn = new Set(), picked = null, dirty = true, fly = null, sea = null, wires = null, walker = null, drive = null;
+const meshes = []; let nav = {cameras: [], lamps: [], drawn: []}, labels = [], drawn = new Set(), picked = null, dirty = true, fly = null, sea = null, wires = null, walker = null, drive = null, sound = null;
 let spot = null;                                                       // standing at a camera aboard: {eye, yaw, pitch}
 let inside = 0, roofed = false, shadowKey = '';
 const draw = () => { dirty = true }; orbit.addEventListener('change', draw);
@@ -243,6 +243,7 @@ function tick(t) {
     // The eye stays above the waves.
     if (wet()) { const p = cam.position, low = Math.max(sea.heightAt(p.x, p.z), sea.heightAt(0, 0) - .5) + 1.3; if (p.y < low) { p.y = low; cam.lookAt(orbit.target) } }
   }
+  sound?.update(dt, plan || lines() ? 'plan' : wet() ? 'sea' : 'model');
   if (!live && !dirty) return; dirty = false;
   const far = cam.position.length(), aboard = spot || walker?.active; cam.near = plan ? Math.max(1, cam.position.distanceTo(orbit.target) - 90) : aboard ? .1 : Math.max(.3, Math.min((far - 80) * .5, wet() ? Math.abs(cam.position.y - 7.2) * .5 : 1e4)); cam.far = wet() ? 42000 : far + 120; cam.updateProjectionMatrix();
   const h = sea?.hemi, i = indoors(t, dt), hi = h?.intensity, ei = scene.environmentIntensity; if (wet()) { h.intensity *= 1 - .62 * i; scene.environmentIntensity *= 1 - .75 * i }
@@ -262,7 +263,7 @@ canvas.addEventListener('pointerup', e => {
   const r = canvas.getBoundingClientRect(); ray.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam); ray.firstHitOnly = false;
   const hit = ray.intersectObjects(meshes.filter(m => m.visible), false).find(h => clip.every(p => p.distanceToPoint(h.point) >= 0));
   if (picked) picked.userData.m.emissive.copy(picked.userData.glow); picked = null; draw();
-  const near = wires && !lines() ? wires.pick(ray) : null; if (near && near.distance < (hit?.distance ?? Infinity)) { const w = wires.poke(ray); $('part').textContent = w ? w.name : ''; return }
+  const near = wires && !lines() ? wires.pick(ray) : null; if (near && near.distance < (hit?.distance ?? Infinity)) { const w = wires.poke(ray); if (w) sound?.pluck(w.point, w.long); $('part').textContent = w ? w.name : ''; return }
   if (!hit) { $('part').textContent = ''; return }
   picked = hit.object; picked.userData.m.emissive.setHex(0x3a2a10);
   const [a, b] = picked.userData.n.replace(/ \(.*\)/, '').split(' / '), high = Math.round(ship.worldToLocal(hit.point.clone()).y / .3048); $('part').textContent = `${b[0].toUpperCase() + b.slice(1)}${b.toLowerCase().includes(a) ? '' : ', ' + a}. ${high} ft above the keel.`;
@@ -282,13 +283,20 @@ $('plans').addEventListener('click', plans); $('color').addEventListener('click'
 $('prev').addEventListener('click', () => step(-1)); $('next').addEventListener('click', () => step(1));
 const tabs = [...document.querySelectorAll('[data-p]')], panel = id => { for (const b of tabs) { const o = b.dataset.p === id && $(id).hidden; $(b.dataset.p).hidden = !o; b.setAttribute('aria-expanded', o) } };
 for (const b of tabs) b.addEventListener('click', () => panel(b.dataset.p));
+// ---- sound: on from the first touch, unless it was turned off last time
+function hear() {
+  const b = $('sound'), keep = v => { try { return v === undefined ? localStorage.getItem('sound') : localStorage.setItem('sound', v) } catch { return null } }, show = () => { b.dataset.on = sound.on; b.setAttribute('aria-label', sound.on ? 'Turn Sound Off' : 'Turn Sound On'); b.title = b.getAttribute('aria-label') + ' (M)' };
+  const flip = () => { sound.on = !sound.on; keep(sound.on ? 'on' : 'off'); show() }, first = e => { if (e.type === 'keydown' && /^(Escape|Meta|Control|Alt|Shift|Tab|m)$/i.test(e.key)) return; for (const t of ['pointerup', 'keydown']) removeEventListener(t, first, true); if (keep() !== 'off' && !sound.on && !b.contains(e.target)) { sound.on = true; show() } };
+  b.hidden = false; show(); b.onclick = () => { flip(); b.blur() }; for (const t of ['pointerup', 'keydown']) addEventListener(t, first, true);
+  addEventListener('keydown', e => { if (e.key.toLowerCase() === 'm' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && e.target.tagName !== 'SELECT') flip() });
+}
 addEventListener('keydown', e => { if (e.key === 'Escape' && !walker?.active) panel('') });
 $('f').addEventListener('submit', e => e.preventDefault());
 $('f').addEventListener('input', e => {
   const i = e.target.id;
   if (i === 'spot') take(+e.target.value); else if (i === 'plan') pick(e.target.value);
   else if (i === 'weather') { if (!sea) return; press = []; if (e.target.value === 'auto') sea.auto = true; else { sea.auto = false; sea.setWeather(e.target.value) } }
-  else if (i === 'hour') sea?.setHour(+e.target.value);
+  else if (i === 'hour') { sea?.setHour(+e.target.value); sound?.strike(+e.target.value) }
   else { if (i === 'deck' || i === 'drawing') blend(); if (i === 'deck' && level()[2] && (spot || dry)) goto('Quarter'); apply() }
 });
 
@@ -304,7 +312,7 @@ async function start(saved) {
   goto('Quarter', true);
   const mod = n => import(`./${n}.js`).catch(e => (console.error(n, e), null));
   try {
-    const [res, lab, nv, S, W, K, D] = await Promise.all([fetch(MODEL), fetch('labels.json').then(r => r.json()), fetch('nav.json').then(r => r.json()), mod('sea'), mod('wires'), mod('walk'), mod('drive')]); if (!res.ok) throw new Error(res.status);
+    const [res, lab, nv, S, W, K, D, A] = await Promise.all([fetch(MODEL), fetch('labels.json').then(r => r.json()), fetch('nav.json').then(r => r.json()), mod('sea'), mod('wires'), mod('walk'), mod('drive'), mod('sound')]); if (!res.ok) throw new Error(res.status);
     const rd = (/\.gz$/.test(MODEL) ? res.body.pipeThrough(new DecompressionStream('gzip')) : res.body).getReader(), parts = []; let got = 0; for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length; $('load').textContent = `Loading the ship, ${(got / 1e6).toFixed(1)} MB` }
     const g = await new GLTFLoader().parseAsync(await new Blob(parts).arrayBuffer(), ''); nav = nv; swings(nv.swings || []); drawn = new Set(nv.drawn);
     g.scene.traverse(o => {
@@ -327,12 +335,13 @@ async function start(saved) {
     if (D) drive = D.createDrive({meshes, nav});
     if (W) { wires = W.createWires({ship, nav}); for (const m of wires.materials) { m.clippingPlanes = clip; const f = m.onBeforeCompile, k = m.customProgramCacheKey(); m.onBeforeCompile = (s, r) => { f.call(m, s, r); s.uniforms.uBlue = uBlue; s.fragmentShader = 'uniform float uBlue;\n' + s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.80, .85, .97), uBlue);') }; m.customProgramCacheKey = () => k + '|blue' } }
     if (K) { walker = K.createWalker({camera: cam, dom: canvas, ship, meshes: meshes.filter(m => !/, lowered/.test(m.userData.n)), nav, ui: {labels: labels.map(l => ({name: l.n, layer: l.k, p: l.p})), root: stage}}); walker.onexit = walked; (window.requestIdleCallback || setTimeout)(() => walker.prepare()) } else $('walk').hidden = true;
+    if (A && sea) { sound = A.createSound({camera: cam, ship, meshes, nav, sea, drive, walker, wires}); if (walker) walker.onstep = sound.foot; hear() }
     $('spot').value = 0; restore(saved); sea?.setHour(+$('hour').value); if (sea && $('weather').value !== 'auto') { sea.auto = false; sea.setWeather($('weather').value, true) } else if (sea) { sea.setWeather('Overcast', true); sea.auto = true }
     apply(); $('load').hidden = true;
     { const todo = [...meshes], idle = window.requestIdleCallback || (f => setTimeout(f, 60)), next = () => { const m = todo.pop(); if (m) { outline(m); idle(next) } }; setTimeout(() => idle(next), 2500) }   // the line work, made ready a part at a time
   } catch (e) { $('load').textContent = 'The model could not be loaded. Reload the page to try again.'; console.error(e) }
 }
 requestAnimationFrame(tick);
-window.gabrielle = {get sea() { return sea }, get wires() { return wires }, get walker() { return walker }, take, goto, pick, cam, gl, get nav() { return nav }};   // handy in the console
+window.gabrielle = {get sea() { return sea }, get wires() { return wires }, get walker() { return walker }, get sound() { return sound }, take, goto, pick, cam, gl, get nav() { return nav }};   // handy in the console
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({...Object.fromEntries(ids.map(i => [i, $(i).type === 'checkbox' ? $(i).checked : $(i).value])), deck: level()[0], cam: (plan ? plan.back.cam : cam.position).toArray(), tgt: (plan ? plan.back.tgt : orbit.target).toArray(), spot: plan ? plan.back.spot : $('spot').value, plan: plan ? $('plan').value : '', side: !!plan?.side}));
 hot?.ready ? hot.ready(start) : start(hot?.data);
