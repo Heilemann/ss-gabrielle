@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SS Gabrielle model</title>
-<meta name="claude:search" content="An explorable 3D model of the 1930s freighter SS Gabrielle under way on the Southern Ocean. Walk her decks, cabins, engine room and holds, look from dozens of camera spots, change the weather and the hour, take her out of the water as a plain model, click the rigging to set it swinging, or lift the decks off for a cutaway. A ship viewer, walkthrough, weather and rigging simulation.">
+<meta name="claude:search" content="An explorable 3D model of the 1930s freighter SS Gabrielle under way on the Southern Ocean. Walk her decks, cabins, engine room and holds, look from dozens of camera spots, change the weather and the hour, take her out of the water as a plain model, click the rigging to set it swinging, open flat overhead plans of every deck and room, or lift the decks off for a cutaway. A ship viewer, walkthrough, weather and rigging simulation.">
 <link href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Courier+Prime:wght@400;700&family=Cutive&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--blue:#233a8a;--deep:#1a2c6e;--soft:#c3cff5}
@@ -39,7 +39,7 @@ input[type=range]{width:100%;height:36px;margin:0;accent-color:#fff;cursor:ew-re
 body:has(.panel:not([hidden])) #part{opacity:0}
 body.walk :is(form,h1,#part){display:none}
 [hidden]{display:none!important}
-@media(max-width:700px){header{left:14px;top:12px}form{width:calc(100% - 24px)}.strip{flex-wrap:wrap}.cam{flex:1 0 100%;order:-1;border-bottom:1px solid #ffffff33}.cam select{flex:1;width:auto}.strip>button{flex:1;padding:0 6px}.strip>#walk{border-left:0}#part{bottom:124px}}
+@media(max-width:700px){header{left:14px;top:12px}form{width:calc(100% - 24px)}.strip{flex-wrap:wrap}.cam{flex:1 0 100%;order:-1;border-bottom:1px solid #ffffff33}.cam select{flex:1;width:auto}.strip>button{flex:1 1 auto;padding:0 3px;font-size:15px}.strip>#walk{border-left:0}#part{bottom:124px}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/","three-mesh-bvh":"https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.5/build/index.module.js"}}</script>
 </head><body>
@@ -67,8 +67,9 @@ body.walk :is(form,h1,#part){display:none}
   <input type="checkbox" id="atsea" checked hidden>
   <div class="strip">
     <button type="button" id="walk">Walk</button>
-    <div class="cam"><button type="button" id="prev" aria-label="Previous camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><select id="spot" aria-label="Camera"></select><button type="button" id="next" aria-label="Next camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>
+    <div class="cam"><button type="button" id="prev" aria-label="Previous view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><select id="spot" aria-label="Camera"></select><select id="plan" aria-label="Plan" hidden></select><button type="button" id="next" aria-label="Next view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>
     <button type="button" id="model" aria-pressed="false">Model</button>
+    <button type="button" id="plans" aria-pressed="false">Plans</button>
     <button type="button" data-p="weatherP" aria-expanded="false" aria-controls="weatherP">Weather</button>
     <button type="button" data-p="cutP" aria-expanded="false" aria-controls="cutP">Cutaway</button>
   </div>
