@@ -4,9 +4,9 @@ set -e
 cd "$(dirname "$0")"
 rm -rf site; mkdir -p site/textures
 cp viewer.js sea.js sea-common.js weather.js water.js wires.js walk.js drive.js labels.json nav.json site/
-cp textures/ensign.jpg textures/expedition.jpg site/textures/
+cp textures/ensign.jpg textures/expedition.jpg textures/icon.png site/textures/
 gzip -9 -n -c gabrielle.glb > site/gabrielle.glb.gz
-sed -e 's/<html lang="en">/<html lang="en" data-model="gabrielle.glb.gz">/' -e 's/<title>.*<\/title>/<title>SS Gabrielle<\/title>/' -e 's/<meta name="claude:search"/<meta name="description"/' index.html > site/index.html
+sed -e 's/<html lang="en">/<html lang="en" data-model="gabrielle.glb.gz">/' -e 's/<title>.*<\/title>/<title>SS Gabrielle<\/title>/' -e 's/<meta name="claude:search"/<meta name="description"/' -e 's/<\/head>/<link rel="icon" href="textures\/icon.png"><\/head>/' index.html > site/index.html
 grep -q 'data-model=' site/index.html
 cat > site/_headers <<'H'
 /*

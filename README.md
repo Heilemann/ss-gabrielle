@@ -55,7 +55,7 @@ blender -b -P to_blend.py -- gabrielle.glb gabrielle.blend
 She is taken to be close to a Liberty ship, so these follow Liberty practice:
 
 - **Boat deck:** open rails all round, with chained gaps at the boats. The drawing shows none.
-- **Expedition flag:** made up, since the book describes none. `textures/process.py` draws it.
+- **Expedition flag:** the 1933 Starkweather-Moore emblem on white. The drawing shows no flag and the book describes none.
 - **Shaft:** level. The drawing has it climbing about six feet from the engine to the screw. The screw is lower, the engine higher, with a raised starting platform.
 - **Lifeboats:** 23 feet, enough for the 25 people each is listed for. Drawn under 15.
 - **Headroom:** 8 feet from deck to deck in the deckhouse, about 7.5 in the forecastle and aftcastle. Drawn at 6.6 to 6.9, and under 6.
