@@ -89,7 +89,48 @@ vec3 sky(vec3 d, float fine){
   return mix(c, haze(d), clamp(h, 0., 1.));
 }`;
 
-const done = new WeakSet();
+// ------------------------------------------------------------------ the air itself: snow curtains, rain shafts and fog banks.
+// Everything that is drawn works out for itself how much of it lies between there and the eye, by walking along the line of sight and stopping exactly at the
+// surface. So it has no layers, needs no grain to hide them, and lies as softly against the ship as against the sky. Its patches are made of broad waves,
+// never finer than the steps are long. air(from the eye to there) gives what it adds (rgb) and how much still shows through (a).
+export const AIR = /* glsl */`
+uniform vec4 uAirSq, uAirAmt; uniform vec2 uAirSlant; uniform vec3 uAirHaze, uAirCol; uniform float uAirDens, uAirOn, uAirLevel;
+float airWave(vec2 p){ vec2 w = p + 26. * vec2(sin(p.y * .017 + 1.3), sin(p.x * .0143 + .4));
+  return .5 + .19 * (sin(dot(w, vec2(.0213, .0094))) + .8 * sin(dot(w, vec2(-.0131, .0297)) + 1.7) + .62 * sin(dot(w, vec2(.0412, .0271)) + 4.1) + .5 * sin(dot(w, vec2(-.0533, .0389)) + .6)); }
+vec4 airAt(vec3 p){
+  float y = max(p.y - uAirLevel, 0.); vec3 q = vec3(dot(p.xz, uAirSq.xy) - uAirSq.z, y, dot(p.xz, vec2(-uAirSq.y, uAirSq.x))), c = vec3(0.); float sum = 1e-7;
+  if (uAirAmt.x > 1e-5) { float g = airWave(q.xz * vec2(.6, .9)), t = smoothstep(.2, .8, airWave(vec2(q.x * .5 + y * .6, q.z * 1.5 + y * 1.3) + 90.)), n = uAirAmt.x * mix(.7, .2 + 1.7 * g * g, uAirSq.w) * (.4 + 1.3 * t) * exp(-y / 150.); sum += n; c += n * mix(uAirHaze * .80, uAirCol * uAirAmt.w, .25 + .75 * t); }
+  if (uAirAmt.y > 1e-5) { vec2 f = p.xz + uAirSlant * y - uAirSq.z * uAirSq.xy; float n = uAirAmt.y * (.4 + 1.5 * smoothstep(.3, .8, airWave(f * 1.2))); sum += n; c += n * uAirHaze * .97; }
+  if (uAirAmt.z > 1e-5) { float n = airWave(q.xz), h = 6. + 44. * smoothstep(.3, .95, n), k = uAirAmt.z * (2. * smoothstep(.22, .9, n) * exp(-y * y / (h * h)) + .10 * exp(-y / 30.)); sum += k; c += k * uAirHaze * mix(.92, 1.08, n); }   // banks lie on the water, with ragged tops
+  return vec4(c, sum);
+}
+vec4 air(vec3 eye, vec3 way){
+  if (uAirOn < .5 || uAirAmt.x + uAirAmt.y + uAirAmt.z < 2e-5) return vec4(0., 0., 0., 1.);
+  float end = length(way), a = 6., show = 1.; vec3 d = way / max(end, 1e-4), c = vec3(0.); if (end <= a) return vec4(0., 0., 0., 1.); end = min(end, 760.); vec4 was = airAt(eye + d * a) * 0.;
+  for (int i = 0; i < 12; i++) {
+    float b = a * 1.4965; vec4 now = airAt(eye + d * b); float to = min(b, end), f = (to - a) / (b - a); vec4 m = mix(was, now, f * .5);
+    float s = exp(-m.a * (to - a)), k = a * uAirDens; k = 1. - exp(-k * k); c += show * (1. - s) * mix(m.rgb / m.a, uAirHaze, k); show *= s; if (b >= end) break; a = b; was = now; }
+  return vec4(c, show);
+}`;
+/** Lets a material of three.js's own stand in that air. */
+export function airy(material, kit) {
+  if (!material?.isMeshStandardMaterial || breathing.has(material)) return material; breathing.add(material);
+  const was = material.onBeforeCompile, key = material.customProgramCacheKey.bind(material)();
+  material.onBeforeCompile = function (sh, gl) {
+    was.call(this, sh, gl); Object.assign(sh.uniforms, kit.air);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAirWay;').replace('#include <project_vertex>', '#include <project_vertex>\n  vAirWay = mvPosition.xyz * mat3(viewMatrix);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAirWay; uniform float uAirIn; uniform mat4 uAirInv; uniform sampler2D uAirRoof;${AIR}`)
+      .replace('#include <fog_fragment>', 'if (uAirOn < .5) {\n#include <fog_fragment>\n}')                                // the even fog too, in true light and behind this air, as the sea and the sky have it
+      .replace('#include <tonemapping_fragment>', `#ifdef USE_FOG
+      if (uAirOn > .5) { float k = length(vAirWay) * uAirDens; gl_FragColor.rgb = mix(gl_FragColor.rgb, uAirHaze * gl_FragColor.a, 1. - exp(-k * k)); vec4 a = air(cameraPosition, vAirWay);
+        if (uAirIn > .01) { vec3 q = (uAirInv * vec4(cameraPosition + vAirWay, 1.)).xyz; float under = smoothstep(.05, .6, textureLod(uAirRoof, vec2(q.x / ${(2 * RX).toFixed(1)} + .5, .5 - q.z / ${(2 * RZ).toFixed(1)}), 0.).r - q.y); a = mix(a, vec4(0., 0., 0., 1.), under * uAirIn); }   // none indoors, seen from indoors
+        gl_FragColor.rgb = gl_FragColor.rgb * a.a + a.rgb * gl_FragColor.a; }
+      #endif
+        #include <tonemapping_fragment>`);
+  };
+  material.customProgramCacheKey = () => key + '|air'; material.needsUpdate = true; return material;
+}
+const breathing = new WeakSet(), done = new WeakSet();
 /** Even, patternless grain, 64 by 64: noise with everything broad taken out of it, over and over, and its values spread evenly again. */
 function grain() {
   const n = 64, r = rng(5); let v = Float32Array.from({length: n * n}, r); const K = []; for (let y = -3; y < 4; y++) for (let x = -3; x < 4; x++) K.push([x, y, Math.exp(-(x * x + y * y) / 3)]); const sum = K.reduce((s, k) => s + k[2], 0);
@@ -181,11 +222,12 @@ export function createWeather(kit) {
   }
 
   // ---------------------------------------------------------------- sky
-  const domeMat = new T.ShaderMaterial({uniforms: {...sky, ...shared, uEnv: {value: 0}}, side: T.BackSide, depthWrite: false, fog: false,
+  kit.AIR = AIR; const airU = kit.air = {uAirSq: sky.uSquall, uAirAmt: {value: new T.Vector4()}, uAirSlant: {value: new T.Vector2()}, uAirHaze: sky.uHaze, uAirCol: {value: V()}, uAirDens: shared.uDens, uAirOn: {value: 1}, uAirLevel: {value: LEVEL}, uAirIn: {value: 0}, uAirInv: shared.uShipInv, uAirRoof: {value: roof.texture}};      // shared by everything that stands in it
+  const domeMat = new T.ShaderMaterial({uniforms: {...sky, ...shared, ...airU, uAirRoof: {value: null}, uEnv: {value: 0}}, side: T.BackSide, depthWrite: false, fog: false,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position = p.xyww; }',
-    fragmentShader: SKY + `varying vec3 vD; uniform float uUnder, uEnv; uniform vec3 uDeep;
-    void main(){ vec3 d = normalize(vD); vec3 c = d.y < 0. && uEnv > .5 ? mix(haze(d), uDeep * 2., smoothstep(0., -.25, d.y)) : sky(d, 1. - uEnv);
-      if (uUnder > .5) c = mix(uDeep, uDeep * 3.5, smoothstep(-.4, 1., d.y)); gl_FragColor = vec4(c, 1.); ${OUT} }`});
+    fragmentShader: SKY + AIR + `varying vec3 vD; uniform float uUnder, uEnv; uniform vec3 uDeep;
+    void main(){ vec3 d = normalize(vD); vec3 c = d.y < 0. && uEnv > .5 ? mix(haze(d), uDeep * 2., smoothstep(0., -.25, d.y)) : sky(d, 1. - uEnv); if (uEnv < .5) { vec4 a = air(cameraPosition, d * 2000.); c = c * a.a + a.rgb; }
+      if (uUnder > .5) c = mix(uDeep, uDeep * 3.5, smoothstep(-.4, 1., d.y)); gl_FragColor = vec4(c, 1.); ${OUT} gl_FragColor.rgb += (texelFetch(uGrain, ivec2(gl_FragCoord.xy) & 63, 0).r - .5) / 255.; }`});      // half a step of grain, or thick weather shows the screen's own steps as rings
   const dome = new T.Mesh(new T.SphereGeometry(1, 48, 32), domeMat); dome.frustumCulled = false; dome.renderOrder = -100; group.add(dome);
   const envMat = domeMat.clone(); envMat.uniforms = {...domeMat.uniforms, uEnv: {value: 1}, uUnder: {value: 0}}; const envScene = new T.Scene(), envDome = new T.Mesh(dome.geometry, envMat); envDome.frustumCulled = false; envScene.add(envDome);
   const pmrem = new T.PMREMGenerator(renderer); let env = null, envWait = 0, envKey = 0;
@@ -202,7 +244,7 @@ export function createWeather(kit) {
   const ROOF = /* glsl */`uniform sampler2D uRoof; uniform mat4 uShipInv;
     float open(vec3 w){ vec3 q = (uShipInv * vec4(w, 1.)).xyz; vec2 t = vec2(q.x / ${(2 * RX).toFixed(1)} + .5, .5 - q.z / ${(2 * RZ).toFixed(1)}); return any(lessThan(t, vec2(0.))) || any(greaterThan(t, vec2(1.))) ? 1. : step(textureLod(uRoof, t, 0.).r + .02, q.y); }`;
   const air = {uTex: sky.uTex, uSquall: sky.uSquall, uHaze: sky.uHaze, uTime: sky.uTime, uDens: shared.uDens, uShipInv: shared.uShipInv, uRoof: {value: roof.texture}, uPx: {value: 1}, uLamp: {value: 0}};
-  const flakeCol = {value: V()}, dropCol = {value: V()};
+  const flakeCol = airU.uAirCol, dropCol = {value: V()};
 
   // Flakes and drops: a box of them kept in front of the camera. They hold their places in the world while the box moves, so
   // nothing slides when the camera turns. Each is a small card drawn from where it is back to where it was a shutter's
@@ -244,37 +286,6 @@ export function createWeather(kit) {
     {count: 20000, box: [54, 38, 54], wide: [.008, .018], least: 1.7, shutter: 1 / 26, strength: .7, clear: [4, 9]},
     {count: 22000, box: [230, 120, 230], wide: [.03, .07], least: 1.5, shutter: 1 / 16, strength: .6, clear: [18, 40]},
   ].map((o, i) => fall({...o, seed: 14 + i, sway: [0, 1], shape: false, color: dropCol, wind: .9, down: 9}));
-
-  // The air itself: snow curtains, rain shafts and fog banks. Nested shells round the camera, each standing for the slice of
-  // air about its distance and hidden by whatever is nearer. The distance is shaken a little from pixel to pixel, so where
-  // a shell meets the ship there is a soft grain instead of a line; at the sea each slice is simply cut short. They crowd together about the ship's distance.
-  const SHELLS = 20, FIRST = 15, LAST = 720, edges = {value: new Float32Array(SHELLS + 1)}, thick = {...sky, ...air, uFlake: flakeCol, uSnow: {value: 0}, uRain: {value: 0}, uBank: {value: 0}, uSlant: {value: new T.Vector2()}, uFrame: {value: 0}, uLit: {value: .8}};
-  function shells(order) {
-    const g = new T.InstancedBufferGeometry(); g.setAttribute('position', screen.attributes.position); const top = {value: 0};
-    const m = new T.Mesh(g, new T.ShaderMaterial({transparent: true, depthWrite: false, fog: false, uniforms: {...thick, uTop: top, uEdge: edges},
-      vertexShader: `uniform float uTop, uEdge[${SHELLS + 1}]; varying vec3 vRay; flat varying vec2 vE; void main(){ int i = int(uTop + .5) - gl_InstanceID; vE = vec2(uEdge[i], uEdge[i + 1]); vRay = vec3((position.x + projectionMatrix[2][0]) / projectionMatrix[0][0], (position.y + projectionMatrix[2][1]) / projectionMatrix[1][1], -1.) * mat3(viewMatrix); gl_Position = vec4(position.xy, 0., 1.); }`,
-      fragmentShader: SKY + ROOF + /* glsl */`
-        uniform mat4 projectionMatrix; uniform vec3 uFlake; uniform float uSnow, uRain, uBank; uniform vec2 uSlant; uniform float uFrame, uLit; varying vec3 vRay; flat varying vec2 vE;
-        void main(){
-          float len = length(vRay); vec3 d = vRay / len; float high = cameraPosition.y - ${(LEVEL + 2.5).toFixed(2)}, sea = high > 0. && d.y < -1e-4 ? high / -d.y : 1e6, end = min(vE.y, sea); if (end <= vE.x) discard;   // the slice stops at the water
-          float vR = min(sqrt(vE.x * vE.y), end); vec3 p = cameraPosition + d * vR; float y = p.y - ${LEVEL.toFixed(2)};
-          ivec2 at_ = ivec2(gl_FragCoord.xy + vec2(vR * 7.31 + uFrame * 37., vR * 3.17 + uFrame * 23.)) & 63; float shake = texelFetch(uGrain, at_, 0).r, z = mix(vE.x, end, shake) / len; gl_FragDepth = clamp(.5 + .5 * (projectionMatrix[3][2] - projectionMatrix[2][2] * z) / z, 0., 1.);
-          if (y < -6. || y > 260. || (vR < 150. && open(p) < .5)) discard;
-          vec3 q = downwind(p); float gust = squall(p.xz), snow = 0., rain = 0., bank = 0., lit = .5;
-          if (uSnow > 1e-5) {  // sheets combed out along the wind
-            vec2 w = texture2D(uTex, vec2(q.x * 20. + q.y * 13., q.y * 44. + q.z * 31.) / 4096.).rg - .5; float a = texture2D(uTex, vec2(q.x * 30. + q.y * 26., q.z * 118. + q.y * 60.) / 4096. + w * .13).b, b = texture2D(uTex, vec2(q.x * 74. - q.z * 9., q.y * 330. - q.z * 150.) / 4096. + .4 + w.yx * .20).b;
-            float t = smoothstep(.34, .74, a * .56 + b * .44); snow = uSnow * mix(.7, .14 + 2.1 * gust * gust, uSquall.w) * (.3 + 1.6 * t) * exp(-max(y, 0.) / 150.); lit = .25 + .75 * t; }
-          if (uRain > 1e-5) {  // shafts: the same all the way down the path a drop falls
-            vec2 f = p.xz + uSlant * p.y; f.x -= uSquall.z * uSquall.x; f.y -= uSquall.z * uSquall.y; float a = texture2D(uTex, f * 24. / 4096.).b, b = texture2D(uTex, f * 210. / 4096.).b;
-            rain = uRain * (.25 + 1.5 * smoothstep(.35, .75, a)) * (.55 + .9 * smoothstep(.3, .7, b)); }
-          if (uBank > 1e-5) {  // banks: they lie on the water, with ragged tops
-            float a = texture2D(uTex, q.xz * vec2(14., 22.) / 4096.).b, b = texture2D(uTex, (q.xz * vec2(64., 88.) + q.y * 40.) / 4096. + .2).b, n = a * .68 + b * .32, h = 5. + 52. * smoothstep(.34, .8, n);
-            bank = uBank * smoothstep(.36, .68, n) * smoothstep(h, h * .3, y) * 2.2 + uBank * .10 * exp(-max(y, 0.) / 30.); lit = smoothstep(.36, .8, n); }
-          float sum = snow + rain + bank, k = vR * uDens; k = 1. - exp(-k * k); float a = 1. - exp(-sum * (end - vE.x)); if (a < .003) discard;
-          vec3 h = haze(d), c = (mix(h * .80, uFlake * uLit, lit) * snow + h * .97 * rain + mix(h, uHaze, .5) * mix(.90, 1.10, lit) * bank) / sum; gl_FragColor = vec4(mix(c, h, k * .8), a * smoothstep(.0, .05, 1. - k * .7)); ${OUT} }`}));
-    m.frustumCulled = false; m.renderOrder = order; m.visible = false; group.add(m); return {m, g, top};
-  }
-  const beyond = shells(18), before_ = shells(26);      // behind the funnel smoke, and in front of it
 
   // Rain striking the ship: little crowns wherever the roof map finds a deck.
   const splash = (() => {
@@ -339,7 +350,7 @@ export function createWeather(kit) {
     // Part of what shortens the view is in the shells, where it comes and goes; the rest is even.
     // Seen from farther off than the ship is long, the air thins, or a narrow screen that has to stand well back would lose her.
     const back = Math.min(1, 165 / Math.max(1, camera.position.length())), w = weather, blow = smooth(8, 20, w.wind), lift = Math.max(smooth(.1, .8, w.snow), smooth(.2, .8, w.fog)); shared.uDens.value = 1.55 / w.visibility * mix(1, mix(.42, .5, smooth(.1, .8, w.snow)), lift) * back;
-    thick.uSnow.value = smooth(.05, 1, w.snow) * mix(.0085, .0055 * breath, blow) * back; thick.uRain.value = w.rain * .0021; thick.uBank.value = smooth(.35, .95, f * (1 - w.snow)) * .013;
+    airU.uAirAmt.value.x = smooth(.05, 1, w.snow) * mix(.0070, .0036 * breath, blow) * back; airU.uAirAmt.value.y = w.rain * .0021; airU.uAirAmt.value.z = smooth(.35, .95, f * (1 - w.snow)) * .013;
     flakeCol.value.copy(shared.uAmb.value).multiplyScalar(mix(1.5, 2.8, storm)).addScaledVector(sky.uSunCol.value, .06); dropCol.value.copy(shared.uAmb.value).multiplyScalar(1.45);
     air.uLamp.value = smooth(3, -7, a); sky.uAurora.value = sky.uStars.value * smooth(.6, .3, c) * (1 - f) * .9; sky.uIce.value = smooth(.5, .3, c) * smooth(34, 28, w.air) * smooth(-1, 4, a); sky.uScud.value.z = smooth(.55, .85, c) * smooth(8, 20, w.wind) * (1 - storm * .5);
   }
@@ -379,17 +390,13 @@ export function createWeather(kit) {
       f.m.visible = amt > .02 && !under; if (!f.m.visible) continue; const u = f.u; u.uShut.value = f.shut * (set === rain ? 1 : mix(.3, 1, smooth(6, 18, W))); u.uAmt.value = Math.min(1, amt * (set === rain ? 1.2 : 1.7)); u.uMid.value.copy(kit.eye); u.uMid.value.x += ahead.x * f.box[0] * .38; u.uMid.value.y += ahead.y * f.box[1] * .38; u.uMid.value.z += ahead.z * f.box[2] * .38; u.uSway.value.set(f.sway[0] * flutter, f.sway[1] * mix(1, 3.2, smooth(8, 22, W)) * pace);
       CLASSES.forEach(([fast, sink, off], i) => { const s = f.wind * k * fast, v = u.uVel.value[i].set((app.x - app.z * off) * s, -f.down * (set === rain ? .8 + sink * .2 : sink), (app.z + app.x * off) * s), q = u.uShift.value[i]; v.multiplyScalar(pace); q.addScaledVector(v, dt); q.set(q.x % f.box[0], q.y % f.box[1], q.z % f.box[2]) }) }
     splash.m.visible = weather.rain > .03 && !under; splash.u.uAmt.value = weather.rain;
-    const v = rain[1].u.uVel.value[1]; if (v.y) thick.uSlant.value.set(-v.x / v.y, -v.z / v.y);
-    thick.uLit.value = mix(.8, .60, smooth(12, 24, W)); thick.uFrame.value = (thick.uFrame.value + 1) % 64;                // shake differently each frame: the eye smooths it out
-    const show = !under && thick.uSnow.value + thick.uRain.value + thick.uBank.value > .00005, far = kit.eye.length(), crowd = .03 * smooth(60, 160, far), E = edges.value;
-    { const n = 96, at = i => FIRST * Math.pow(LAST / FIRST, i / n), sum = [0]; for (let i = 1; i <= n; i++) { const r = at(i - .5); sum.push(sum[i - 1] + (at(i) - at(i - 1)) * (1 / r + crowd * Math.exp(-(((r - far) / 75) ** 2)))) }
-      for (let k = 0, i = 0; k <= SHELLS; k++) { const w = sum[n] * k / SHELLS; while (i < n - 1 && sum[i + 1] < w) i++; E[k] = at(i + clamp((w - sum[i]) / (sum[i + 1] - sum[i]))) } }
-    let split = 0; while (split < SHELLS && E[split + 1] < far + 45) split++;
-    before_.top.value = split - 1; before_.g.instanceCount = split; beyond.top.value = SHELLS - 1; beyond.g.instanceCount = SHELLS - split; before_.m.visible = show && split > 0; beyond.m.visible = show && split < SHELLS;
+    const v = rain[1].u.uVel.value[1]; if (v.y) airU.uAirSlant.value.set(-v.x / v.y, -v.z / v.y);
+    airU.uAirAmt.value.w = mix(.8, .60, smooth(12, 24, W));
+    airU.uAirOn.value = under ? 0 : 1; airU.uAirIn.value += ((kit.roofed ? 1 : 0) - airU.uAirIn.value) * Math.min(1, dt * 5);
   }
   /** Goes straight to a weather by name, or to whatever the passing systems give. */
   function jump(n) { if (n) pick(n); forecast(0, true); weather.sea = Math.hypot(Math.min(5.4, .0165 * weather.wind ** 2) + .15, weather.swell); weather.waveDir = dir; weather.settled = {Snow: .8, Blizzard: .92}[weather.name] ?? 0; plaster = weather.name === 'Blizzard' ? .85 : 0; wet = clamp(weather.rain * 1.6); envWait = 0; envKey = -99; skyState() }
   function pick(n) { if (!AIM[n]) return false; auto = false; name = n; hurry = 12; return true }
-  return {before, after, jump, pick, sun, hemi, fog, frost: m => frost(m, kit), get env() { return env },
+  return {before, after, jump, pick, sun, hemi, fog, frost: m => airy(frost(m, kit), kit), airy: m => airy(m, kit), get env() { return env },
     get hour() { return hour }, set hour(h) { hour = ((h % 24) + 24) % 24; envWait = 0 }, get auto() { return auto }, set auto(v) { auto = !!v }};
 }

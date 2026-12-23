@@ -54,7 +54,7 @@ LOOPED = ('sleet', 'fridge', 'roof')
 STEPS = ('steel', 'planks', 'lino', 'snow', 'rungs')
 RATE = 44100
 # Many come out all rumble or all hiss. This tips each one level again: dB an octave about 400 Hz, no more than 16 either way.
-TILT = {'furnace': 9, 'galley': 3, 'hull': 7, 'wind': 5, 'gale': 4, 'storm': 1, 'sea': 1.5, 'thump1': 7, 'thump2': 7, 'thump3': 7, 'clank2': 3, 'roof': 2, 'engineroom': -4.5, 'pump': -4.5, 'dynamo': -2, 'wash': -2, 'clank1': -2.5}
+TILT = {'furnace': 9, 'galley': 3, 'hull': 7, 'wind': 5, 'gale': 4, 'thump1': 7, 'thump2': 7, 'thump3': 7, 'clank2': 3, 'roof': 2, 'engineroom': -4.5, 'pump': -4.5, 'dynamo': -2, 'clank1': -2.5}
 
 
 def ask(name, raw):
@@ -99,6 +99,39 @@ def made():
     return out
 
 
+def water(load):
+    """Sea against a steel side. Recorded water is small water: it runs on and trickles like a gutter. Played slower it gains the weight of a sea, and each
+    piece is shaped to rush and draw off, with the trickling end left out and a little of the plates' own boom put under it."""
+    import numpy as np
+    from scipy.signal import butter, sosfiltfilt
+    R = np.random.default_rng(11); T = lambda s: np.arange(int(s * RATE)) / RATE; out = {}
+    slow = lambda x, k: np.interp(np.arange(int(len(x) / k)) * k, np.arange(len(x)), x)
+    unit = lambda x: x / np.sqrt((x * x).mean())
+    def dark(x, f, slope): q = np.maximum(np.fft.rfftfreq(len(x), 1 / RATE), 10); return np.fft.irfft(np.fft.rfft(x) * 10 ** (-slope * np.maximum(np.log2(q / f), 0) / 20), len(x))
+    def around(x, n):                                        # a loop of n samples from a longer or shorter one, with no seam
+        lap = int(1.5 * RATE); y = np.tile(x, 3)[:n + lap]; k = np.linspace(0, np.pi / 2, lap); y[:lap] = y[:lap] * np.sin(k) + y[n:n + lap] * np.cos(k); return y[:n]
+    # Along her side: one swell after another leans on the plates and draws off. No two alike, and it wraps round.
+    N = int(26 * RATE); t = np.arange(N) / RATE; rush = np.full(N, .24); draw = np.full(N, .2); at = 0.
+    while at < 24.6:
+        a, up, off = R.uniform(.5, 1), R.uniform(.8, 1.4), R.uniform(1.3, 2.3); d = (t - at) % 26; k = np.clip((26 - d) / 2, 0, 1)
+        rush += np.where(d < up, np.sin(np.pi / 2 * np.minimum(d / up, 1)) ** 2, np.exp(-(d - up) / off)) * a * k; d = (d - .6) % 26; draw += np.where(d < up, (d / up) ** 2, np.exp(-(d - up) / (off * 1.3))) * a * .7 * k; at += R.uniform(2.3, 4.4)
+    out['wash'] = around(unit(dark(slow(load('wash'), .56), 350, 3.2)), N) * rush + .55 * around(unit(dark(slow(load('sea'), .8), 700, 2.5)), N) * draw
+    # Open water, calm and wild, slowed the same way; in a storm the big seas come past one by one.
+    N = int(26 * RATE); t = np.arange(N) / RATE; big = np.full(N, .45); at = 1.
+    while at < 23: d = (t - at) % 26; a = R.uniform(.5, 1); big += a * np.where(d < 2.2, np.sin(np.pi / 4.4 * np.minimum(d, 2.2)) ** 2, np.exp(-(d - 2.2) / 2.2)) * np.clip((26 - d) / 3, 0, 1); at += R.uniform(4.5, 7.5)
+    out['storm'] = around(unit(dark(slow(load('storm'), .6), 450, 2.6)), N) * big; out['sea'] = around(unit(dark(slow(load('sea'), .74), 700, 1.5)), N)
+    # A sea striking her: the blow, water heaping up the side, and one long breath as it falls back.
+    for n, k, s, f, hold, fall in [('slam1', .66, 4.4, 41, .5, .85), ('slam2', .70, 3.6, 50, .4, .65), ('slam3', .74, 2.8, 62, .3, .5)]:
+        x = slow(load(n), k); e = np.sqrt(np.convolve(x * x, np.ones(2205) / 2205, 'same')); i = max(0, int(np.argmax(e > .35 * e.max())) - int(.05 * RATE)); t = T(s); m = len(t); y = np.zeros(m); x = x[i:i + m]; y[:len(x)] = x
+        y = dark(y, 500, 2.2) * np.exp(-np.maximum(t - hold, 0) / fall); y /= np.abs(y).max()
+        out[n] = (y + .28 * np.sin(6.2832 * np.cumsum(f * (1 + .25 * np.exp(-t / .06))) / RATE) * np.minimum(t / .04, 1) * np.exp(-t / .28)) * np.clip((s - t) / .8, 0, 1)
+    # Spray over the rail: the sheet landing, without the dripping after it.
+    for n, k, s, hold, fall in [('spray1', .72, 3.0, .45, .5), ('spray2', .8, 2.2, .3, .38)]:
+        x = slow(load(n), k); e = np.sqrt(np.convolve(x * x, np.ones(2205) / 2205, 'same')); i = max(0, int(np.argmax(e > .3 * e.max())) - int(.12 * RATE)); t = T(s); m = len(t); y = np.zeros(m); x = x[i:i + m]; y[:len(x)] = x
+        out[n] = dark(y, 1200, 2) * np.minimum(t / .1, 1) * np.exp(-np.maximum(t - hold, 0) / fall) * np.clip((s - t) / .8, 0, 1)
+    return out
+
+
 def pack(raw, out):
     import numpy as np
     from scipy.signal import butter, sosfiltfilt
@@ -113,6 +146,7 @@ def pack(raw, out):
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '1', '-i', '-', '-c:a', 'libmp3lame', '-b:a', f'{rate}k', '-map_metadata', '-1', str(out / f'{n}.mp3')], input=x.astype(np.float32).tobytes(), check=True)
     for f in out.glob('*.mp3'): f.unlink()
     todo = [(n, load(n), c[1]) for n, c in CLIPS.items() if (raw / f'{n}.mp3').exists()] + [(n, x, n in LOOPED) for n, x in made().items()]
+    sea = water(load); todo = [(n, sea.get(n, x), loop) for n, x, loop in todo]
     todo.append(('roof', sosfiltfilt(butter(1, 520, 'low', fs=RATE, output='sos'), load('rain')), 1))          # the same rain, heard through the deckhead
     for n, x, loop in todo:
         if n in TILT:

@@ -30,7 +30,7 @@ for n, (x, r, z) in MASTS.items():
     for s in (1, -1):
         for d in SPREAD[n]:
             y = waterline(x+d, 139)-1.5; foot = (x+d, s*y, 149.5); top = (x+np.sign(d)*r*.5, s*r*.9, z)
-            add('rigging', 'Chainplates', 'metal', bx(x+d-.7, x+d+.7, s*(y-.5), s*(y+.5), 146, 150.2))
+            add('rigging', 'Chainplates', 'metal', bx(x+d-.7, x+d+.7, s*(y-.5), s*(y+.5), 146, 150.4))
             line(f'Shroud, {n}', 'standing', [turnbuckle(foot, top), top], .13)
 def stay(name, a, b, r=.15, screw=True): line(name, 'standing', [turnbuckle(b, a) if screw else b, a], r)
 stay('Forestay', (1265.5, 0, 270), (1586, 0, B.fc_deck(1586)+.4))

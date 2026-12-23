@@ -100,7 +100,7 @@ export function createSound({camera, ship, meshes, nav, sea, drive, walker, wire
     engine.wires = [[.023, 1, -.4, 22], [.012, .55, .5, 30], [.0045, .16, .1, 38]].map(([d, k, x, Q]) => { const f = filter('bandpass', 300, Q), g = ctx.createGain(); g.gain.value = k * Q ** .5 * .5; h.connect(f).connect(g).connect(pan(x)).connect(beds.rigging.g); return {d, f} });
     // Water along her sides, under the bow and behind the screw.
     const calmer = () => mode === 'sea' ? .8 + .35 * min(1, W().sea / 4) : 0;
-    for (const z of [-6.5, 6.5]) voice('wash ' + (z < 0 ? 'port' : 'starboard'), [[50, 7.3, z * .7], [25, 7.3, z * 1.2], [0, 7.3, z * 1.2], [-25, 7.3, z * 1.2], [-50, 7.3, z]], {clip: 'wash', near: 7, rate: z < 0 ? .97 : 1.04, level: () => 1.1 * calmer(), echo: .15});
+    for (const z of [-6.5, 6.5]) voice('wash ' + (z < 0 ? 'port' : 'starboard'), [[50, 7.3, z * .7], [25, 7.3, z * 1.2], [0, 7.3, z * 1.2], [-25, 7.3, z * 1.2], [-50, 7.3, z]], {clip: 'wash', near: 7, rate: z < 0 ? .93 : 1.04, level: () => 1.1 * calmer() * lap[+(z > 0)], echo: .15});
     voice('bow wave', [64, 7.3, 0], {clip: 'wash', near: 7, rate: .84, level: () => 1.5 * calmer(), echo: .15});
     engine.wake = voice('wake', [-66, 6.8, 0], {near: 8, level: () => 1.5 * calmer(), echo: .15});
     // The engine room and what works in it.
@@ -146,7 +146,7 @@ export function createSound({camera, ship, meshes, nav, sea, drive, walker, wire
     app += (at(sea?.windLocal.length() || 0) - app) * min(1, dt * 3); const rough = smooth(1.6, 5.2, W.sea || 0), gale = smooth(11, 20, app), wind = (.25 + .75 * room.wind) * min(1.7, (app / 15) ** 1.6), snowy = smooth(.1, .8, W.snow || 0) * (1 - gale);
     const set = (n, x) => { const b = beds[n]; b.level = x; ramp(b.g.gain, x, .2) };
     ramp(outdoors.in.gain, .1 + .9 * open); ramp(outdoors.lp.frequency, (240 * 70 ** open) * (1 - .45 * snowy));                       // indoors, the weather is a murmur in the plating; falling snow hushes everything
-    set('sea', at(.62 * (1 - .75 * rough) * high)); set('storm', at(1.25 * rough * high)); set('wind', at(.85 * wind * (1 - .7 * gale))); set('gale', at(1.25 * wind * gale)); set('rain', at(1.1 * (W.rain || 0) * (.4 + .6 * high))); set('sleet', at(.85 * (W.snow || 0) * smooth(9, 19, app)));
+    set('sea', at(.62 * (1 - .75 * rough) * high)); set('storm', at(1.25 * rough * high)); set('wind', at(.85 * wind * (1 - .7 * gale))); set('gale', at(1.25 * wind * gale)); set('rain', at(1.1 * (W.rain || 0) * (1 - .7 * rough) * (.4 + .6 * high))); set('sleet', at(.85 * (W.snow || 0) * smooth(9, 19, app)));
     set('roof', at((W.rain || 0) * (1 - open) * (ear.y > 12 ? 1.5 : .12) * +aboard)); set('hull', at((1 - open) * (.07 + .5 * below) * (1 + .5 * rough) * (ear.x > -13 && ear.x < 6 ? .35 : 1) * +aboard));
     const aloft = aboard || ear.length() < 60 ? .45 + .55 * smooth(13, 24, ear.y) : max(0, 1 - ear.length() / 260) * .4; set('rigging', at(1.5 * aloft * (.3 + .7 * room.wind) * smooth(6, 24, app) ** 1.5)); for (const {d, f} of engine.wires) ramp(f.frequency, clamp(.2 * app / d * (d < .01 ? .75 : 1), 40, 5000), .35);
     for (const s of voices) {
@@ -168,10 +168,11 @@ export function createSound({camera, ship, meshes, nav, sea, drive, walker, wire
   }
 
   // ---------------------------------------------------------------- the ship and the sea
-  let gap = null, rest = 0, lean = 0;
+  let gap = null, rest = 0, lean = 0; const lap = [1, 1], side = [null, null];                             // the wash swells as the water climbs that side, and sinks as it falls away
   /** The bow meets the water: how fast the sea climbs the stem decides how hard it booms. */
   function meet(dt) {
     v.set(61, 7.19, 0).applyMatrix4(ship.matrixWorld); const g = sea.heightAt(v.x, v.z) - v.y, s = gap === null ? 0 : (g - gap) / max(dt, .004); gap = g; rest -= dt; if (abs(s) > 7) rest = 2;                    // the sea was swapped for another, not met
+    for (const i of [0, 1]) { v.set(clamp(ear.x, -50, 50), 7.19, i ? 8.5 : -8.5).applyMatrix4(ship.matrixWorld); const h = sea.heightAt(v.x, v.z) - v.y, d = side[i] === null ? 0 : (h - side[i]) / max(dt, .004); side[i] = h; lap[i] += (clamp(1 + d * .4, .45, 1.8) - lap[i]) * min(1, dt * 2.2) }
     S.meets = max((S.meets || 0) * .999, rest < 1.9 ? s : 0);
     if (s > 1.6 && g > -.2 && rest < 0) { const k = clamp((s - 1.3) / 1.5); rest = 2.6 + random() * 1.5; shot(k > .55 ? 'slam1' : any(['slam2', 'slam3']), {at: [61, 8, 0], gain: .5 + 1.5 * k, near: 9, rate: vary(.9 - .1 * k), soft: 9000}); if (k > .35) shot(any(['spray1', 'spray2']), {at: [54, 12.5, random() * 8 - 4], gain: .25 + .9 * k, near: 7, when: ctx.currentTime + .7 + random() * .5, echo: .1}) }
   }
@@ -194,7 +195,7 @@ export function createSound({camera, ship, meshes, nav, sea, drive, walker, wire
   /** One footfall. on: the name of what is underfoot. */
   function foot(on, {climbing, fast, crouched} = {}) {
     if (!wanted || !ready) return; let k = climbing ? 'rungs' : FEET.find(f => f[1].test(on || ''))?.[0] || 'steel', gain = {steel: .3, planks: .36, lino: .2, rungs: .26, grating: .2, snow: .36}[k], rate = 1; const W = sea?.weather;
-    if (mode === 'sea' && W?.settled > .25 && room.sky > .5 && !climbing) { k = 'snow'; gain = .36 } if (k === 'grating') { k = 'rungs'; rate = .8; shot('steel', step('steel', .16)) } if (k === 'steel' && mode === 'sea' && W?.rain > .2 && room.sky > .5) shot('slam3', {gain: .05, rate: 2.6, from: .1, long: .3});
+    if (mode === 'sea' && W?.settled > .25 && room.sky > .5 && !climbing) { k = 'snow'; gain = .36 } if (k === 'grating') { k = 'rungs'; rate = .8; shot('steel', step('steel', .16)) } if (k === 'steel' && mode === 'sea' && W?.rain > .2 && room.sky > .5) shot('spray2', {gain: .06, rate: 1.7, from: .06, long: .3});
     shot(k, step(k, gain * (fast ? 1.35 : 1), rate));
   }
   const step = (k, gain, rate = 1) => { const n = info[k]?.n || 1; let i = floor(random() * n); if (i === foot_) i = (i + 1) % n; foot_ = i; return {gain: vary(gain, .2), rate: vary(rate, .05), from: .5 * i + .02, long: .47, echo: .55} };

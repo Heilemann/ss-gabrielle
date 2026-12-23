@@ -112,7 +112,7 @@ def ribs(xs, zlo, zhi, layer, name, d=2.0, n=9):
         for s in (1, -1):
             k = len(V)
             for z in zs:
-                h = half(x, z)-.15; hi = max(.3, h-d); V += [(x-.25, s*h, z), (x-.25, s*hi, z), (x+1.1, s*hi, z)]
+                h = half(x, z)-.15; hi = max(.3, h-d); V += [(x-.33, s*h, z), (x-.33, s*hi, z), (x+1.1, s*hi, z)]
             for i in range(n-1):
                 for j in (0, 1): p = k+3*i+j; F += [(p, p+1, p+3), (p+1, p+4, p+3)]
     add(layer, name, 'bulkhead', trimesh.Trimesh(V, F, process=False))
@@ -189,7 +189,7 @@ for z, holes in ((A, [(748, -44.8, 776.5, -36.2)]), (C, [(752, -33.8, 779, -25.2
     if z == C: add('machinery', 'platform rails', 'white', rail([(720, 18.2, z), (806, 18.2, z)], 11, 12), rail([(806, -18.2, z), (720, -18.2, z)], 11, 12))
 add('machinery', 'platform rails', 'white', rail([(776.5, -44.8, A), (748, -44.8, A), (748, -36.2, A), (776.5, -36.2, A)], 11, 9), rail([(752, -25.2, C), (779, -25.2, C), (779, -33.8, C), (752, -33.8, C)], 11, 9))
 add('machinery', 'engine room ladders', 'steel', stairs((752, 116.9), (776, A), (-33, -26), 17), stairs((776, A), (752, C), (-44, -37), 17), stairs((752, C), (777, FL+LIFT), (-33, -26), 16))
-add('machinery', 'engine room ladders', 'white', rail([(752, -51.6, 116.9), (752, -34, 116.9)], 10, 9), rail([(752, -25, 116.9), (752, -7.2, 116.9), (722, -7.2, 116.9)], 10, 9))
+add('machinery', 'engine room ladders', 'white', rail([(752, -51.6, 116.9), (752, -34, 116.9)], 10, 9), rail([(752, -25, 116.9), (752, -7.2, 116.9), (722.7, -7.2, 116.9)], 10, 9))
 _n = {k: len(v) for k, v in B.parts.items()}                              # from here to the condenser, heights are for the engine as drawn
 # engine: triple expansion, over the drawn blocks. Cylinders HP, IP, LP from forward to aft
 for k, (x, r) in enumerate(((793.9, 9.5), (766.2, 11.5), (738.5, 13))):
@@ -218,7 +218,7 @@ for k, x in enumerate((742, 756, 770, 784)):
 # dynamos and switchboard
 for x in (786, 806):
     x += 6; add('machinery', 'dynamos', 'metal', bb(x-9, x+9, 60.5, 68, FL, 12.5)); add('machinery', 'dynamos', 'engine', lathe([(0, -7), (3.2, -7), (3.2, -5), (5.2, -4.4), (5.2, 3), (3.2, 4), (0, 4)], (x, 64, 18.4), 'x', 18)); add('machinery', 'dynamos', 'copper', lathe([(2, 4), (2, 7)], (x, 64, 18.4), 'x', 14)); add('machinery', 'dynamos', 'metal', lathe([(0, 7.2), (4.8, 7.2), (4.8, 8.6), (0, 8.6)], (x, 64, 18.4), 'x', 18))
-add('machinery', 'switchboard', 'black', bb(707.6, 708.6, 28, 58, 13, 38)); add('machinery', 'switchboard', 'metal', *[bb(706.4, 708.2, y-.5, y+.5, FL, 40) for y in (28.5, 38, 48, 57.5)]); add('machinery', 'switchboard', 'dials', *[dial((708.75, y, 33.5), (1, 0, 0), 2.1, 'br') for y in (32, 38, 48, 54)])
+add('machinery', 'switchboard', 'black', bb(707.6, 708.6, 28, 58, 13, 38)); add('machinery', 'switchboard', 'metal', *[bb(706.4, 707.5, y-.5, y+.5, FL, 40) for y in (28.5, 38, 48, 57.5)]); add('machinery', 'switchboard', 'dials', *[dial((708.75, y, 33.5), (1, 0, 0), 2.1, 'br') for y in (32, 38, 48, 54)])
 add('machinery', 'switchboard', 'copper', *[bb(708.6, 709.6, y+q-.3, y+q+.3, 19, 26.5) for y in (33, 39.5, 46.5, 53) for q in (-1.1, 1.1)]); add('machinery', 'switchboard', 'black', *[rod((709.6, y, 26), (711.4, y, 27), .5, 6) for y in (33, 39.5, 46.5, 53)]); add('machinery', 'switchboard', 'brass', rail([(713.5, 28, FL), (713.5, 58, FL)], 11, 10))
 # workbench, starboard
 add('machinery', 'workbench', 'wood', bb(735, 795, -69, -60, 18.6, 20)); add('machinery', 'workbench', 'steel', *[bb(x, x+1.4, y, y+1.4, FL, 18.6) for x in (736, 764, 792) for y in (-68.5, -62)], bb(735, 795, -69.4, -69, 20, 34))
@@ -362,6 +362,7 @@ for a, b in main_hatches+[(1442.9, 1468.1)]:
     h = HW if b-a > 30 else 12.6; o = .8; bat, wed = [], []
     for s in (1, -1): bat.append(bb(a-1, b+1, s*(h+o), s*(h+o+.5), 141.6, 143)); wed += [bb(x, x+1.4, s*(h+o+.5), s*(h+o+1.3), 141.4, 143.2) for x in np.arange(a+3, b-2, 9)]
     for x, d in ((a, -1), (b, 1)): bat.append(bb(x+d*o, x+d*(o+.5), -h, h, 141.6, 143)); wed += [bb(x+d*(o+.5), x+d*(o+1.3), y, y+1.4, 141.4, 143.2) for y in np.arange(-h+3, h-2, 9)]
+    wed = [m for m in wed if not any(abs(m.centroid[0]-x) < 9 and abs(abs(m.centroid[1])-y) < 6.6 for x, y in BOOBY)]                # none where a booby hatch stands against the coaming
     add('hatch covers', 'hatch battens and wedges', 'metal', *bat); add('hatch covers', 'hatch battens and wedges', 'wood', *wed)
     add('hatch covers', 'hatch lashing bars', 'metal', *[bb(x-.7, x+.7, -h-1, h+1, 145.3, 145.65) for x in np.linspace(a, b, 5 if h > 20 else 2+1)[1:-1]])
 # house sides: fire buckets, hose boxes, coils, lamps

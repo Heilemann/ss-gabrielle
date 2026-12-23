@@ -170,7 +170,7 @@ def extinguisher(): return Piece(2.4)('Fire extinguishers', 'redlead', turn([(0,
 def phone(): return Piece(2.4)('Telephones', 'furniture', box(0, 2.4, .2, 1.5, 11.4, 15.6))('Telephones', 'brass', *[turn([(0, 0), (.45, 0), (.2, .4), (0, .4)], (x, 1.7, 15.2), 10) for x in (.7, 1.7)])('Telephones', 'black', rod((1.2, 1.5, 13.8), (1.2, 2.4, 14), .14, 6), turn([(.1, 0), (.42, .5), (.3, .5), (0, .1)], (1.2, 2.3, 13.9), 10), rod((-.35, 1, 12.4), (-.35, 1, 14.6), .2, 8), turn([(0, 0), (.4, 0), (.2, .5), (0, .5)], (-.35, 1, 12.1), 10), pipe([(-.35, 1, 12.2), (-.2, 1.1, 10.6), (.6, 1, 11.4)], .07, 5))
 def radiator(n=8): return Piece(n*.95)('Steam radiators', 'white', *[soft(k*.95+.08, k*.95+.87, .7, 2.7, .7, 8.4, 5, 5, 4) for k in range(n)], rod((-.4, 1.7, 1.5), (n*.95, 1.7, 1.5), .3, 8), rod((-.4, 1.7, 0), (-.4, 1.7, 1.6), .3, 8))('Steam radiators', 'brass', turn([(0, 0), (.45, 0), (.45, .5), (0, .5)], (-.4, 1.7, 2.0), 10))
 def picture(w, h, cell, sheet='papers', frame=None, z=10):
-    p = Piece(w)("Notices and pictures", sheet, panel((w, .32, z), (-w, 0, 0), (0, 0, h), cell))
+    p = Piece(w)("Notices and pictures", sheet, panel((w, .36, z), (-w, 0, 0), (0, 0, h), cell))
     if frame: p('Notices and pictures', frame, box(-.35, w+.35, .05, .28, z-.35, z+h+.35))
     return p
 def clock(r=1.5, z=16, cell='tl', what='Clocks'): return Piece(2*r)(what, 'dials', dial((r, .75, z), (0, 1, 0), r, cell))(what, 'brass', turn([(0, 0), (r+.12, 0), (r+.12, .7), (r*.98, .72), (r*.98, .6)], (0, 0, 0), 26).apply_transform(trimesh.transformations.translation_matrix((r, 0, z)) @ trimesh.transformations.rotation_matrix(-math.pi/2, (1, 0, 0))))
@@ -422,7 +422,7 @@ p('Morse key', 'furniture', box(8.4, 10.2, 4.8, 6.4, 8.4, 8.6))('Morse key', 'br
 band = [(13.6+1.0*math.cos(t), 5.6, 8.9+1.5*math.sin(t)) for t in np.linspace(0, math.pi, 9)]; p('Headphones', 'metal', pipe(band, .08, 5))('Headphones', 'black', *[rod((x-.16, 5.6, 8.95), (x+.16, 5.6, 8.95), .5, 12) for x in (12.6, 14.6)])
 p('Books and papers', 'canvas', box(3.6, 6.6, 4.4, 6.6, 8.4, 8.5), box(10.6, 12, 4.8, 6.6, 8.4, 8.46)); books(p, .6, 9, .4, 15.9); p.i += desklamp(20, 2.2, 8.4); at(p, L, z, '+y', -31.7, 827)
 at(chair(), L, z, math.pi+.2, (828, -19.6), 0); at(clock(1.7, 18), L, z, '+y', -31.7, 836) if False else None; at(clock(1.6, 13.8), L, z, '+y', -31.7, 841.5)
-at(settee(20, 5), L, z, '-y', -10.6, 822) ; at(jacket(), L, z+3.4+2, '-y', -10.6, 814)
+at(settee(19, 5), L, z, '-y', -10.6, 823) ; at(jacket(), L, z+3.4+2, '-y', -10.6, 814)
 p = Piece(6)('Radio batteries', 'black', *[box(.2+k*1.9, 1.9+k*1.9, .4, 3.2, 1.6, 4.4) for k in range(3)])('Radio batteries', 'furniture', box(0, 6, .2, 3.6, 0, 1.6), box(0, 6, 3.4, 3.6, 1.6, 2.4))('Radio batteries', 'brass', *[rod((.6+k*1.9+e, 1.8, 4.4), (.6+k*1.9+e, 1.8, 4.8), .12, 6) for k in range(3) for e in (0, .9)]); at(p, L, z, '-x', 846.6, -26)
 keep(L, 'Aerial lead-in', 'white_china', *[turn([(0, 0), (.35, .1), (.6, .5), (.35, .9), (.6, 1.3), (.35, 1.7), (0, 1.8)], (812.6, -28+k*3, 182.2), 12) for k in range(2)]); keep(L, 'Aerial lead-in', 'copper', *[pipe([(812.6, -28+k*3, 182.3), (811.6, -27.6+k*2.6, 181.9)], .1, 5) for k in range(2)])
 fixture(827, -21, 184.4, UP)

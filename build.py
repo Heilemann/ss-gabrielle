@@ -154,7 +154,7 @@ def stairs(a, b, w, n, axis='x', rails=True):
         out.append(rod(pt(*a), pt(*b), .45, 5))
         if rails:
             out.append(rod(pt(a[0], a[1]+9), pt(b[0], b[1]+9), .28, 5))
-            for f in (0, .5, 1): l, z = a[0]+(b[0]-a[0])*f, a[1]+(b[1]-a[1])*f; out.append(rod(pt(l, z), pt(l, z+9), .28, 5))
+            for f in (0, .5, 1): l, z = a[0]+(b[0]-a[0])*f, a[1]+(b[1]-a[1])*f; out.append(rod(pt(l, z), pt(l, z+9), .25, 5))
     return trimesh.util.concatenate([o for o in out if o is not None])
 
 def ladder(x, y, z0, z1, face, w=5.0, step=3.4, off=None):
@@ -228,7 +228,7 @@ def bulwark(s):
     xs = np.unique(np.concatenate([a+(sa-a)*t**2, f-(f-sf)*t**1.5, np.linspace(sa, sf, 40), top_line[1:-1, 0]]))
     V, F = [], []
     for x in xs:
-        y = waterline(x, 139); yi = max(0, y-.9); zt = max(139.02, np.interp(x, top_line[:, 0], top_line[:, 1]))
+        y = waterline(x, 139); yi = max(0, y-.9); zt = np.interp(x, top_line[:, 0], top_line[:, 1]); zt = zt if zt > 139.6 else 138.8       # in the gaps it stops under the deck
         V += [(x, s*y, 138.6), (x, s*y, zt), (x, s*yi, zt), (x, s*yi, 138.6)]
     for i in range(len(xs)-1):
         for j in range(4):
@@ -263,7 +263,7 @@ tween_z = lambda x: tween_aft(x) if x < 710 else KEEL-2254.4
 main_hatches = [(272.2, 400.1), (438.3, 566.2), (942.3, 1070.3), (1111.9, 1239.8), (1277.0, 1404.9)]
 tween_hatches = main_hatches                                              # drawn a third shorter; cargo has to drop straight through both
 HW = 41.2
-cut = [sbox(a, -HW, b, HW) for a, b in main_hatches] + [sbox(1442.9, -12.6, 1468.1, 12.6), sbox(727.9, -18.8, 752.8, 18.8), sbox(202.9, -5.4, 222, 5.4),
+cut = [sbox(a, -HW, b, HW).buffer(.4, join_style=2) for a, b in main_hatches] + [sbox(1442.9, -12.6, 1468.1, 12.6), sbox(727.9, -18.8, 752.8, 18.8), sbox(202.9, -5.4, 222, 5.4),
        LineString([(826.2, 0), (826.21, 0)]).buffer(10.2)]
 add('main deck', 'main deck', 'deck', prism(outline(139, .3).difference(unary_union(cut)), 138.2, 139))
 for a, b in main_hatches:
@@ -354,6 +354,7 @@ def walls(view, regions, z0, z1, layer, skip=(), doors=(), zf=None, open_=()):
             (dl if is_door(p) or inside(p, doors) else wl).append(LineString(q))
     g = unary_union([l.buffer(.35, cap_style=3, join_style=2) for l in wl]).intersection(outline(139 if view != 'tween' else 107, .6))
     if open_: g = g.difference(unary_union([sbox(*q) for q in open_]))
+    if view == 'tween': g = g.difference(sbox(259.86, -99, 262, 99))       # ends inside the bulkhead
     add(layer, 'walls', 'wall', prism(g, z0, z1, zf))
     if dl: add(layer, 'doors', 'door', *[prism(l.buffer(.25, cap_style=2), z0, z0+(17.2 if view == 'main' and not 580 < l.centroid.x < 930 else 20.8), zf) for l in dl])
     return wl, dl
@@ -401,16 +402,20 @@ for s in (1, -1): fence([(715.8, s*47.7), (715.8, s*56.6), (723.4, s*56.6)])    
 
 # Real openings: the portholes the profile shows, and a row of wheelhouse windows. The drawing has no front view, so the windows are assumed.
 WINDOWS = [(y-2.4, y+2.4) for y in (-12.4, -6.2, 0, 6.2, 12.4)]
-def pierce(layer, *tools):
-    for k in parts:
-        if k[0] == layer and k[1] == 'walls': parts[k] = [trimesh.boolean.difference([m, trimesh.boolean.union(list(tools))], engine='manifold') for m in parts[k]]
-hole = lambda x, z, y0, y1: rod((x, y0, z), (x, y1, z), 2.05, 20)
+pierced = []                                                              # cut only once headroom.py has stretched the walls: stretching a wall with holes folds it over itself
+def pierce(layer, *tools): pierced.append((layer, tools))
+def open_up(rise):
+    for layer, tools in pierced:
+        t = trimesh.boolean.union(list(tools)); t.apply_translation((0, 0, rise[layer]))
+        for k in parts:
+            if k[0] == layer and k[1] == 'walls': parts[k] = [trimesh.boolean.difference([m, t], engine='manifold') if (m.bounds[0] < t.bounds[1]).all() and (m.bounds[1] > t.bounds[0]).all() else m for m in parts[k]]
+hole = lambda x, z, y0, y1: rod((x, y0, z), (x, y1, z), 2.35, 20)              # a little wider than the rim's bore, so the two never share a surface
 pierce('main deck', *[hole(x, 153.2, s*45, s*50) for s in (1, -1) for x in (614.6, 680.4, 866.4, 916.7)])
 pierce('boat deck', *[hole(916.7, 173.1, s*29, s*34) for s in (1, -1)])
 pierce('bridge deck', *[hole(916.7, 196.4, s*14, s*18) for s in (1, -1)], *[bx(920, 926, a, b, 197, 206) for a, b in WINDOWS])
 for a, b in WINDOWS:
     add('bridge deck', 'wheelhouse windows', 'glass', bx(922.9, 923.1, a, b, 197, 206))
-    add('bridge deck', 'window frames', 'door', trimesh.util.concatenate([bx(922.3, 923.9, a-.5, b+.5, z-.5, z) for z in (197, 206.5)]+[bx(922.3, 923.9, q-.25, q+.25, 197, 206) for q in (a-.2, b+.2, (a+b)/2)]))
+    add('bridge deck', 'window frames', 'door', trimesh.util.concatenate([bx(922.3, 923.9, a-.5, b+.5, z-.5, z) for z in (197.06, 206.44)]+[bx(922.3, 923.9, q-.25, q+.25, 197, 206) for q in (a-.2, b+.2, (a+b)/2)]))
 
 # castle rails
 def edge(poly, x0, x1, zf, s):

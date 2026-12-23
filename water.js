@@ -7,7 +7,7 @@
 // Foam is remembered: two sheets fixed to the water hold what has broken, and it spreads, thins and drifts astern.
 import * as T from 'three';
 import {SPEED, TAU, G, FAR, clamp, mix, smooth, turn, rng, table, OUT} from './sea-common.js';
-import {SKY} from './weather.js';
+import {SKY, AIR, airy} from './weather.js';
 
 const N = 256, CYCLE = 1200;                 // samples across a tile; seconds before the wave clock comes round again
 // The bands: tile size m, how far it is turned, longest and shortest wave carried m.
@@ -41,11 +41,12 @@ function standJS(p, kx, kz, dk) {
 // Beyond that the Kelvin pattern takes over, from a sheet worked out once.
 const OWN = /* glsl */`
 uniform sampler2D uKel; uniform float uBow;
-float bowLine(vec2 p){ float q = max(${STEM.toFixed(1)} - p.x, 0.); return abs(p.y) - 6.9 * (1. - exp(-q / 10.)) - .15 - q * .23; }
+float past(float s){ return .5 * (s + sqrt(s * s + 9.)); }      // metres behind the stem, easing in, so the crest rounds her bow instead of meeting in a point
+float bowLine(vec2 p){ float q = max(past(${STEM.toFixed(1)} - p.x) - .6, 0.); return sqrt(p.y * p.y + .5) - 6.9 * (1. - exp(-q / 10.)) - .15 - q * .23; }
 float bowWave(vec2 p){
   float s = ${STEM.toFixed(1)} - p.x; if (s < -5. || s > 150. || abs(p.y) > 60.) return 0.;
-  float q = max(s, 0.), d = bowLine(p), w = (d > 0. ? .75 : 1.5) + q * (d > 0. ? .05 : .075), rise = smoothstep(-3.5, 3., s);
-  float y = 1.25 * uBow * rise * exp(-q / 27.) * exp(-d * d / (w * w));
+  float q = past(s), d = bowLine(p), w = mix(2. + q * .06, 1.95 + q * .05, smoothstep(-1., 1., d)), rise = smoothstep(-4.5, 5., s);
+  float y = 1.2 * uBow * rise * exp(-q / 27.) * exp(-d * d / (w * w));
   float in1 = abs(p.y) - 6.6; y -= .42 * smoothstep(12., 32., s) * exp(-(s - 32.) * (s - 32.) / 420.) * exp(-max(in1, 0.) / 7.);
   float a = s - 126.; y += .55 * exp(-a * a / 60.) * exp(-p.y * p.y / 90.);
   return y; }
@@ -220,7 +221,7 @@ function createFoam(kit, paint, S, hullTex, own) {
       float s = ${STEM.toFixed(1)} - p.x, az = abs(p.y);
       if (s > -4. && s < 150. && az < 60.) {
         float hb = texture(uHull, vec2((p.x + 68.) / 136., 7.187 / 15.5)).r, e = az - hb, n = texture(uTex, vec2(p.x * .021 + uTime * .21, p.y * .03 + uTime * .05)).b, n2 = texture(uTex, vec2(p.x * .09 - uTime * .31, p.y * .11 + sign(p.y) * .3)).b, q = max(s, 0.), d = bowLine(p) + (n2 - .5) * (.6 + q * .05);
-        float line = exp(-pow((d + .25) / (.6 + q * .035), 2.)) * smoothstep(-2.5, -.5, s) * exp(-q / 24.), curl = smoothstep(.34, .62, n * .55 + n2 * .45 + .30 * exp(-q / 9.) + .10 * (uSlam - 1.));
+        float line = exp(-pow((d + .15) / (.85 + q * .04), 2.)) * smoothstep(-2.5, -.5, s) * exp(-q / 24.), curl = smoothstep(.34, .62, n * .55 + n2 * .45 + .30 * exp(-q / 9.) + .10 * (uSlam - 1.));
         was.a += uDt * line * curl * 3.2 * uSlam;
         float in1 = smoothstep(.3, -1.5, d) * smoothstep(-.3, .4, e) * exp(-q / 20.); was.a += uDt * in1 * smoothstep(.5, .75, n2) * .7 * uSlam;
         if (s < 126.) { float side = exp(-max(e, 0.) / (.28 + .007 * q)) * smoothstep(-.6, 0., e); was.a += uDt * side * smoothstep(2., 9., s) * smoothstep(.42, .72, n * .6 + n2 * .4) * .5; was.b += uDt * side * .22 * q / 128.; }
@@ -280,7 +281,7 @@ export function createWater(kit) {
   // ---------------------------------------------------------------- what every wet thing shares
   const tiles = {uTGust: {value: new T.Vector4()}, uTGust2: {value: new T.Vector4()}, uTStreak: {value: new T.Vector4()}, uTF1: {value: new T.Vector4()}, uTF2: {value: new T.Vector4()}, uTR: {value: new T.Vector4()}};
   const memory = createFoam(kit, paint, S, hullTex, bowU); memory.u.uTGust = tiles.uTGust; memory.u.uTStreak = tiles.uTStreak;
-  const wet = {...sky, ...shared, ...S.U, ...bowU, ...tiles, uFoam: foamTex, uWide: {value: null}, uFine: {value: null}, uGone: {value: new T.Vector2()}, uLevel: {value: LEVEL}, uWind: {value: 0}, uRain: {value: 0}, uSnow: {value: 0}, uBlow: {value: new T.Vector2(1, 0)}, uHs: {value: 1}, uMss: {value: S.mss}, uApp: {value: V()}};
+  const wet = {...sky, ...shared, ...kit.air, ...S.U, ...bowU, ...tiles, uFoam: foamTex, uWide: {value: null}, uFine: {value: null}, uGone: {value: new T.Vector2()}, uLevel: {value: LEVEL}, uWind: {value: 0}, uRain: {value: 0}, uSnow: {value: 0}, uBlow: {value: new T.Vector2(1, 0)}, uHs: {value: 1}, uMss: {value: S.mss}, uApp: {value: V()}};
 
   // ---------------------------------------------------------------- water: square grids round the camera, one inside the other, each twice as coarse as the last
   // Every corner stays at a fixed point of the plane while the camera moves over it, or the crests would shimmer. Towards its rim a grid
@@ -300,7 +301,7 @@ export function createWater(kit) {
         float w = clamp((max(far.x, far.y) - ${(HALF * .7).toFixed(1)}) / ${(HALF * .3 - 7).toFixed(1)}, 0., 1.); p -= mod(g, 2.) * s * w;
         vHole = position.y < .5 ? vec3(0., 0., -1.) : vec3(home(s * .5), s * ${(HALF / 2 - 1.5).toFixed(2)});
         vec3 d = move(p, distance(p, uCentre) * .017 + .08); vP = p; vH = d.y; vW = vec3(p.x + d.x, uLevel + d.y, p.y + d.z); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
-    fragmentShader: SKY + TILE + OWN + /* glsl */`
+    fragmentShader: SKY + AIR + TILE + OWN + /* glsl */`
       uniform mat4 uShipInv; uniform sampler2D uHull, uSide, uFoam, uWide, uFine, uS0, uS1, uS2, uS3; uniform float uInset, uWind, uUnder, uLevel, uRain, uSnow, uHs; uniform vec2 uGone, uBlow; uniform vec3 uAmb, uDeep, uKey, uKeyCol; uniform vec4 uT0, uT1, uT2, uT3, uTGust, uTGust2, uTF1, uTF2, uTR, uMss; varying vec2 vP; varying vec3 vW; varying float vH; flat varying vec3 vHole;
       float halfAt(vec3 q){ vec2 u = vec2((q.x - ${X0.toFixed(1)}) / ${(X1 - X0).toFixed(1)}, clamp(q.y / ${Y1.toFixed(1)}, .01, .99)); return u.x < 0. || u.x > 1. ? 0. : texture2D(uHull, u).r; }
       // what of the ship lies along a ray from the water: her colour, and how much of the view she fills
@@ -348,15 +349,15 @@ export function createWater(kit) {
         vec3 h = normalize(v + uKey); vec2 z = -h.xz / max(h.y, .05) - sl; float sv = var + .0026 + .0022 * uRain, sp = exp(-dot(z, z) / (2. * sv)) / (6.2832 * sv) / (4. * pow(max(h.y, .05), 4.) * max(nv, .12)); c += uKeyCol * shade * min(sp, 45.) * (.02 + .98 * pow(1. - max(dot(v, h), 0.), 5.)) * smoothstep(-.01, .05, uKey.y);
         // foam is lit like snow, a little darker where it is thin
         vec3 fn = normalize(vec3(-sl.x * .7, 1., -sl.y * .7)); vec3 fc = (uAmb * (.86 + .12 * fn.y) + uKeyCol * shade * .30 * max(dot(fn, uKey), 0.)) * mix(vec3(.62, .72, .73), vec3(.96, .98, 1.), thick) * (.84 + .3 * t2.g * (1. - far)) * (1. - close * .28 * (1. - p3)); c = mix(c, fc, foam * mix(.55, .97, thick));
-        float k = dist * uDens; k = 1. - exp(-k * k); k = max(k, smoothstep(6000., 26000., dist)); c = mix(c, haze(-v), k);
+        float k = dist * uDens; k = 1. - exp(-k * k); k = max(k, smoothstep(6000., 26000., dist)); c = mix(c, haze(-v), k); { vec4 a = air(cameraPosition, -v * dist); c = c * a.a + a.rgb; }
         gl_FragColor = vec4(c, 1.); ${OUT} }`}));
   const quarters = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, z]) => { const m = new T.Mesh(quarter(x, z), water.material); m.frustumCulled = false; m.renderOrder = 5; group.add(m); return {m, x, z} }), box = new T.Box3(), seen = new T.Frustum(), pv = new T.Matrix4(); const W = water.material.uniforms;
 
   // The ship's own waves here, as in OWN.
   function own(x, z) {
     let y = kel.at(x, z); const s = STEM - x, az = Math.abs(z); if (s < -5 || s > 150 || az > 60) return y;
-    const p = Math.max(s, 0), d = az - 6.9 * (1 - Math.exp(-p / 10)) - .15 - p * .23, w = d > 0 ? .75 + p * .05 : 1.5 + p * .075, a = s - 126;
-    y += 1.25 * bowU.uBow.value * smooth(-3.5, 3, s) * Math.exp(-p / 27) * Math.exp(-d * d / (w * w)) - .42 * smooth(12, 32, s) * Math.exp(-((s - 32) ** 2) / 420) * Math.exp(-Math.max(az - 6.6, 0) / 7);
+    const p = .5 * (s + Math.sqrt(s * s + 9)), l = Math.max(p - .6, 0), d = Math.sqrt(z * z + .5) - 6.9 * (1 - Math.exp(-l / 10)) - .15 - l * .23, w = mix(2 + p * .06, 1.95 + p * .05, smooth(-1, 1, d)), a = s - 126;
+    y += 1.2 * bowU.uBow.value * smooth(-4.5, 5, s) * Math.exp(-p / 27) * Math.exp(-d * d / (w * w)) - .42 * smooth(12, 32, s) * Math.exp(-((s - 32) ** 2) / 420) * Math.exp(-Math.max(az - 6.6, 0) / 7);
     return y + .55 * Math.exp(-a * a / 60) * Math.exp(-z * z / 90);
   }
   /** The surface height at a world point. */
@@ -379,7 +380,7 @@ export function createWater(kit) {
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .22, wet * .8);')
         .replace('#include <normal_fragment_maps>', `{ float hgt = (s1 * ${floe ? '.14' : '4.2'} + s2 * ${floe ? '.05' : '1.1'} + s3 * ${floe ? '.012' : '.12'}) * (1. - .7 * snow) * (1. - .5 * wet); vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), r1 = cross(dy, normal), r2 = cross(normal, dx); float det = dot(dx, r1); vec3 g = sign(det) * (dFdx(hgt) * r1 + dFdy(hgt) * r2); normal = normalize(abs(det) * normal - g); }`)
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += uIceAmb * diffuse * (vec3(.02, .16, .24) * crackle * (1. - snow) * .55 + vec3(.01, .13, .14) * wet * .5);');
-    }; m.customProgramCacheKey = () => 'ice' + !!floe; return m;
+    }; m.customProgramCacheKey = () => 'ice' + !!floe; return airy(m, kit);
   }
   const bergMat = iceLook(new T.MeshStandardMaterial({roughness: .82, metalness: 0, envMapIntensity: .8}));
 

@@ -34,6 +34,7 @@ def move(m, name, layer):
     for idx in np.split(order, cuts):
         q = v[idx]; x = (q[:, 0].min()+q[:, 0].max())/2; t = tiers(x); z = q[:, 2]; lo, hi = z.min(), z.max()
         if not t or hi < 149 or lo > t[-1][1]: continue
+        if name == 'Cage lamps': v[idx, 2] = z+point(x, 0, (b[0][2]+b[1][2])/2, 13)-(b[0][2]+b[1][2])/2; continue      # with the light they give
         if re.search(r'stairs|ladder|companion', name): v[idx, 2] = z+slope(t, z); continue
         k = floor_of(t, lo+.05); fl, up = t[k][0], t[k][2]
         if k+1 == len(t): v[idx, 2] = z+up; continue
@@ -48,6 +49,7 @@ def apply():
             if (layer, name) == ('hull', 'bulwark'):
                 v = m.vertices.view(np.ndarray).copy(); e = (v[:, 0] < 262) | (v[:, 0] > 1474); v[:, 2] += e*6*np.clip((v[:, 2]-151)/6.1, 0, 1); m.vertices = v
             else: move(m, name, layer)
+    B.open_up({'main deck': 0, 'boat deck': HOUSE[1][2], 'bridge deck': HOUSE[2][2]})
     n = B.nav
     for q in n['stairs']:
         c = sum(q['w'])/2

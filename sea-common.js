@@ -50,11 +50,11 @@ export function puffs(kit, max, soft) {
   const {tex, shared, sky, camera, group} = kit;
     const g = new T.InstancedBufferGeometry(), q = new T.PlaneGeometry(1, 1); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv);
     const a = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4), b = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(T.DynamicDrawUsage); b.setUsage(T.DynamicDrawUsage); g.setAttribute('aP', a); g.setAttribute('aC', b);
-    const m = new T.Mesh(g, new T.ShaderMaterial({transparent: true, depthWrite: false, fog: false, uniforms: {uTex: {value: tex}, uDens: shared.uDens, uHaze: sky.uHaze, uSoft: {value: soft}},
-      vertexShader: 'attribute vec4 aP, aC; varying vec2 vU; varying vec4 vC; varying float vD, vR; void main(){ vec4 p = viewMatrix * vec4(aP.xyz, 1.); vD = length(p.xyz); vR = aC.w; float s = sin(aC.w * 40.), c = cos(aC.w * 40.); p.xy += mat2(c, s, -s, c) * position.xy * aP.w; vU = uv; vC = aC; gl_Position = projectionMatrix * p; }',
-      fragmentShader: `uniform sampler2D uTex; uniform float uDens, uSoft; uniform vec3 uHaze; varying vec2 vU; varying vec4 vC; varying float vD, vR;
+    const m = new T.Mesh(g, new T.ShaderMaterial({transparent: true, depthWrite: false, fog: false, uniforms: {uTex: {value: tex}, uDens: shared.uDens, uHaze: sky.uHaze, uSoft: {value: soft}, ...kit.air},
+      vertexShader: kit.AIR + 'attribute vec4 aP, aC; varying vec4 vA; varying vec2 vU; varying vec4 vC; varying float vD, vR; void main(){ vec4 p = viewMatrix * vec4(aP.xyz, 1.); vD = length(p.xyz); vR = aC.w; float s = sin(aC.w * 40.), c = cos(aC.w * 40.); p.xy += mat2(c, s, -s, c) * position.xy * aP.w; vU = uv; vC = aC; vA = air(cameraPosition, aP.xyz - cameraPosition); gl_Position = projectionMatrix * p; }',
+      fragmentShader: `varying vec4 vA; uniform sampler2D uTex; uniform float uDens, uSoft; uniform vec3 uHaze; varying vec2 vU; varying vec4 vC; varying float vD, vR;
         void main(){ float r = length(vU - .5) * 2., n = texture2D(uTex, vU * .35 + vR * 7.).b * .7 + texture2D(uTex, vU * .9 + vR * 3.).b * .3, a = smoothstep(1., .15, r + (n - .5) * uSoft) * vC.y; if (a < .004) discard; float k = vD * uDens; k = 1. - exp(-k * k);
-        gl_FragColor = vec4(mix(uHaze * vC.x * (.75 + .5 * vU.y * n), uHaze, k), a * smoothstep(.3, 4., vD)); ${OUT} }`}));
+        gl_FragColor = vec4(mix(uHaze * vC.x * (.75 + .5 * vU.y * n), uHaze, k) * vA.a + vA.rgb, a * smoothstep(.3, 4., vD)); ${OUT} }`}));
     m.frustumCulled = false; m.renderOrder = 20; group.add(m);
     const live = []; let next = 0;
     return {live, mesh: m, emit(p) { if (live.length < max) live.push(p); else { live[next] = p; next = (next + 1) % max } },
