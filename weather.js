@@ -332,7 +332,13 @@ export function createWeather(kit) {
 
   // ---------------------------------------------------------------- light and sky for the hour
   const A3 = (v, a, o = 0) => v.set(a[o], a[o + 1], a[o + 2]), lum = v => v.x * .3 + v.y * .59 + v.z * .11;
-  let light = 1; const tmp2 = V();
+  let light = 1, shade = 0, day = 1; const tmp2 = V(), puff = tex.image.data, side = tex.image.width;
+  /** How much cloud stands in front of the sun: the same heaps that sky() draws, looked up where the sun is. */
+  function veil(S, c) {
+    if (S.y < .02 || c < .03 || c > .85) return 0; const px = S.x / (S.y + .16) * 1.5 + sky.uDrift.value.x, py = S.z / (S.y + .16) * 1.5 + sky.uDrift.value.y;
+    const b = (u, w) => { u = (u % 1 + 1) % 1 * side - .5; w = (w % 1 + 1) % 1 * side - .5; const i = Math.floor(u), j = Math.floor(w), s = u - i, t = w - j, g = (x, y) => puff[(((y + side) % side) * side + (x + side) % side) * 4 + 2] / 255; return mix(mix(g(i, j), g(i + 1, j), s), mix(g(i, j + 1), g(i + 1, j + 1), s), t) };
+    const n = clamp((.66 * b(px * .21, py * .21) + .34 * b(px * .67 + .37, py * .67 + .37) - .22) * 1.75), e = 1 - c * 1.12; return smooth(e, e + .25, n) * (1 - smooth(.45, .8, c)) * smooth(0, .09, S.y);
+  }
   function skyState() {
     const H = (hour - 12) * 15 * Math.PI / 180, sa = Math.sin(LAT) * Math.sin(DECL) + Math.cos(LAT) * Math.cos(DECL) * Math.cos(H), alt = Math.asin(sa), east = -Math.cos(DECL) * Math.sin(H), north = Math.sin(DECL) * Math.cos(LAT) - Math.cos(DECL) * Math.sin(LAT) * Math.cos(H);
     const bear = Math.atan2(east, north) - HEADING * Math.PI / 180, a = alt * 180 / Math.PI, S = sky.uSun.value.set(Math.cos(bear) * Math.cos(alt), sa, Math.sin(bear) * Math.cos(alt)), M = sky.uMoon.value.set(.42, .52, .74).normalize();
@@ -341,9 +347,9 @@ export function createWeather(kit) {
     const storm = smooth(.35, .9, weather.snow) * smooth(12, 24, weather.wind), g = lum(sky.uHor.value) * mix(1, .74, dull) * mix(1, .8, smooth(15, 26, weather.wind)) * mix(1, .55, storm), grey = V(g * .94, g * .985, g * 1.04);
     sky.uHaze.value.copy(sky.uHor.value).lerp(grey, Math.max(dull, f)); sky.uCloudLit.value.copy(grey).multiplyScalar(mix(1.14, .92, smooth(14, 22, weather.wind))).addScaledVector(sky.uWarm.value, .35 * (1 - dull)); if (a > 0) sky.uCloudLit.value.multiplyScalar(mix(1.35, 1, dull));
     sky.uCloudDark.value.copy(grey).multiplyScalar(mix(.58, .40, smooth(12, 24, weather.wind))); { const nt = smooth(-3, -10, a), hz = sky.uHor.value; sky.uCloudLit.value.lerp(hz, nt * .75); sky.uCloudDark.value.lerp(tmp2.copy(hz).multiplyScalar(.6), nt * .75); iceMat.color.setScalar(mix(1, .5, nt)) } sky.uCloud.value = c; sky.uFog.value = f; sky.uStars.value = smooth(-5, -12, a);
-    const l = table([[-1.5, 0, 1, .5, .25], [4, 1.3, 1, .60, .34], [14, 2.7, 1, .82, .63], [42, 3.3, 1, .94, .85]], a), through = (1 - .93 * dull) * (1 - .8 * f), night = smooth(-4, -9, a);
+    const l = table([[-1.5, 0, 1, .5, .25], [4, 1.3, 1, .60, .34], [14, 2.7, 1, .82, .63], [42, 3.3, 1, .94, .85]], a), through = (1 - .93 * dull) * (1 - .8 * f) * (1 - .8 * (shade += (veil(S, c) - shade) * .04)), night = smooth(-4, -9, a);
     sky.uSunCol.value.set(l[1], l[2], l[3]).multiplyScalar(l[0] * through);
-    const useSun = a > -2; if (useSun) { shared.uKey.value.copy(S); shared.uKeyCol.value.copy(sky.uSunCol.value) } else { shared.uKey.value.copy(M); shared.uKeyCol.value.set(.20, .25, .34).multiplyScalar(night * mix(1, .12, dull)) } sun.color.setRGB(...(useSun ? l.slice(1) : [.62, .74, 1])); sun.intensity = useSun ? l[0] * through : 1.15 * night * mix(1, .3, dull);
+    day = smooth(-7, 7, a) * mix(1, .72, dull) * mix(1, .8, f) * mix(1, .75, storm); const useSun = a > -2; if (useSun) { shared.uKey.value.copy(S); shared.uKeyCol.value.copy(sky.uSunCol.value) } else { shared.uKey.value.copy(M); shared.uKeyCol.value.set(.20, .25, .34).multiplyScalar(night * mix(1, .12, dull)) } sun.color.setRGB(...(useSun ? l.slice(1) : [.62, .74, 1])); sun.intensity = useSun ? l[0] * through : 1.15 * night * mix(1, .3, dull);
     const D = (useSun ? S : M).clone(); if (D.y < .06) { D.y = .06; D.normalize() } sun.position.copy(D).multiplyScalar(130).add(sun.target.position); if (shadowDir.distanceTo(D) > .01) { shadowDir.copy(D); renderer.shadowMap.needsUpdate = true }
     const hi = table([[-16, 1.0], [-8, 1.0], [-2, 1.05], [6, 1.25], [20, 1.55], [45, 1.7]], a)[0] * mix(1, 1.12, dull) * mix(1, .85, smooth(16, 26, weather.wind)), hc = sky.uZen.value.clone().multiplyScalar(1 - dull).addScaledVector(sky.uHaze.value, .55 + dull), mx = Math.max(hc.x, hc.y, hc.z); hemi.intensity = hi * mix(1, .8, storm); hemi.color.setRGB(hc.x / mx, hc.y / mx, hc.z / mx).lerp(new T.Color(1, 1, 1), .35);
     hemi.groundColor.setRGB(.24, .29, .31); light = lum(sky.uHaze.value); shared.uAmb.value.copy(sky.uHaze.value).multiplyScalar(.85 + .5 * night).addScaledVector(sky.uZen.value, .15); shared.uDeep.value.set(.024, .058, .056).multiplyScalar(light * 1.05 + .035);
@@ -369,6 +375,7 @@ export function createWeather(kit) {
   /** Before the water moves: the forecast, the sky and the light. */
   function before(dt) {
     if ((roofWait -= dt) <= 0) { roofWait = .7; readRoof() }
+    if (auto) hour = (hour + dt / 60) % 24;                                      // left to itself, a day goes by in twenty-four minutes
     forecast(dt); skyState(); refreshEnv(dt); sky.uDrift.value.x -= dt * Math.cos(weather.waveDir) * (.004 + weather.wind * .0011); sky.uDrift.value.y -= dt * Math.sin(weather.waveDir) * (.004 + weather.wind * .0011);
     sky.uScud.value.x -= dt * Math.cos(weather.waveDir) * weather.wind * .0052 * pace; sky.uScud.value.y -= dt * Math.sin(weather.waveDir) * weather.wind * .0052 * pace;
   }
@@ -398,5 +405,5 @@ export function createWeather(kit) {
   function jump(n) { if (n) pick(n); forecast(0, true); weather.sea = Math.hypot(Math.min(5.4, .0165 * weather.wind ** 2) + .15, weather.swell); weather.waveDir = dir; weather.settled = {Snow: .8, Blizzard: .92}[weather.name] ?? 0; plaster = weather.name === 'Blizzard' ? .85 : 0; wet = clamp(weather.rain * 1.6); envWait = 0; envKey = -99; skyState() }
   function pick(n) { if (!AIM[n]) return false; auto = false; name = n; hurry = 12; return true }
   return {before, after, jump, pick, sun, hemi, fog, frost: m => airy(frost(m, kit), kit), airy: m => airy(m, kit), get env() { return env },
-    get hour() { return hour }, set hour(h) { hour = ((h % 24) + 24) % 24; envWait = 0 }, get auto() { return auto }, set auto(v) { auto = !!v }};
+    get day() { return day }, get hour() { return hour }, set hour(h) { hour = ((h % 24) + 24) % 24; envWait = 0 }, get auto() { return auto }, set auto(v) { auto = !!v }};
 }

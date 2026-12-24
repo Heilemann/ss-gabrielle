@@ -36,7 +36,20 @@ const yard = new T.Group(); scene.add(yard);
   const fill = new T.DirectionalLight(0xbfd0ff, .9), under = new T.DirectionalLight(0xbfd0ff, .6); fill.position.set(-60, 20, -80); under.position.set(-20, -60, 30);
   yard.key = key; yard.add(new T.HemisphereLight(0xdfe8ff, 0x5a5f7a, 1.5), key, fill, under) }
 // A few real lamps, moved to whichever fittings are nearest the eye.
-const LAMPS = Array.from({length: 6}, () => { const l = new T.PointLight(0xffcf90, 0, 10, 1.5); ship.add(l); return l });
+const LAMPS = Array.from({length: 4}, () => { const l = new T.PointLight(0xffdcae, 0, 10, 1.5); l.castShadow = true; l.shadow.mapSize.set(512, 512); l.shadow.camera.near = .12; l.shadow.radius = 2.5; l.shadow.bias = -.004; l.shadow.normalBias = .02; l.shadow.autoUpdate = false; l.userData = {k: 0, lamp: null, was: new T.Matrix4()}; ship.add(l); return l });
+/** Keeps the real lamps on the fittings nearest the eye. One that is no longer wanted dies down before it is moved, and its shadows are drawn once, where it comes to hang. */
+function burn(p, on, dt, snap) {
+  const open = inside < .5 ? 1 : glow ? glow.sky(p) : 0, all = on < .02 ? [] : nav.lamps.map(l => [(l[0] - p.x) ** 2 + ((l[1] - p.y) * 1.8) ** 2 + (l[2] - p.z) ** 2, l]).filter(q => q[0] < 260).sort((a, b) => a[0] - b[0]), kind = d => all.filter(q => /deck|mast/.test(q[1][3]) === d);
+  const near = open === 1 ? kind(true).slice(0, 4) : open > .1 ? [...kind(true).slice(0, 2), ...kind(false).slice(0, 2)] : kind(false).slice(0, 4), free = near.filter(q => !LAMPS.some(l => l.userData.lamp === q[1]));
+  for (const l of LAMPS) {
+    const u = l.userData, q = near.find(q => q[1] === u.lamp); u.k = snap ? +!!q : unit(u.k + (q ? dt : -dt) * 3);
+    if (!q && u.k === 0 && free.length) { u.lamp = free.shift()[1]; l.position.set(u.lamp[0], u.lamp[1], u.lamp[2]); l.shadow.needsUpdate = gl.shadowMap.needsUpdate = true; u.was.copy(ship.matrixWorld); if (snap) u.k = 1 }
+    if (u.lamp && !l.shadow.needsUpdate) l.shadow.matrix.makeTranslation(v.copy(l.position).applyMatrix4(u.was).negate()).multiply(u.was).multiply(M4.copy(ship.matrixWorld).invert());      // she rolls, and the shadows roll with her
+    const d = u.lamp ? (u.lamp[0] - p.x) ** 2 + ((u.lamp[1] - p.y) * 1.8) ** 2 + (u.lamp[2] - p.z) ** 2 : 1e4; l.intensity = u.lamp ? on * u.k * (u.lamp[1] > 12.3 && !/deck|mast/.test(u.lamp[3]) ? upper : 1) * (u.lamp[1] > 12.3 ? 1.7 : 6) * Math.min(1, Math.max(0, (260 - d) / 120)) : 0;
+  }
+}
+let upper = 1;                                   // cabins with a port need their lamps less by day
+const M4 = new T.Matrix4(), unit = x => Math.min(1, Math.max(0, x));
 
 const cutS = new T.Plane(new T.Vector3(0, 0, -1), 99), cutB = new T.Plane(new T.Vector3(-1, 0, 0), 99), cutT = new T.Plane(new T.Vector3(0, -1, 0), 99), clip = [cutS.clone(), cutB.clone(), cutT.clone()];
 const ink = new T.LineBasicMaterial({color: 0xffffff, transparent: true, opacity: .8, clippingPlanes: clip});
@@ -64,7 +77,7 @@ function swings(list) {
 }
 const paper = new T.MeshLambertMaterial({color: 0x2f4bab, side: T.DoubleSide, clippingPlanes: clip, polygonOffset: true, polygonOffsetFactor: .6, polygonOffsetUnits: 1});
 
-const meshes = []; let nav = {cameras: [], lamps: [], drawn: []}, labels = [], drawn = new Set(), picked = null, dirty = true, fly = null, sea = null, wires = null, walker = null, drive = null, sound = null;
+const meshes = []; let nav = {cameras: [], lamps: [], drawn: []}, labels = [], drawn = new Set(), picked = null, dirty = true, fly = null, sea = null, wires = null, walker = null, drive = null, sound = null, glow = null;
 let spot = null;                                                       // standing at a camera aboard: {eye, yaw, pitch}
 let inside = 0, roofed = false, shadowKey = '';
 const draw = () => { dirty = true }; orbit.addEventListener('change', draw);
@@ -209,19 +222,19 @@ function report(t) {
   const d = w.pressure - press[0], trend = Math.abs(d) < .006 ? 'steady' : d < 0 ? 'falling' : 'rising', from = PTS[Math.round((((w.heading + w.windDir / Math.PI * 180 + 180) % 360) + 360) % 360 / 22.5) % 16];
   $('wx').textContent = `${w.name}, wind ${from} ${kn(w.wind)} knots`;
   $('glass').textContent = `Gusts ${kn(top = Math.max(w.wind, w.gust, top * .97))} knots, seas ${Math.round(w.sea * 3.281)} ft, ${Math.round(w.air)} °F. Barometer ${w.pressure.toFixed(2)}, ${trend}.`;
-  const h = sea.hour ?? +$('hour').value; $('hourOut').textContent = `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}`;
+  const h = sea.hour ?? +$('hour').value; if (sea.auto && !$('hour').matches(':active')) $('hour').value = h; $('hourOut').textContent = `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}`;
 }
 
 // ---- light indoors
 let roofT = 0;
 function indoors(t, dt) {
+  let snapped = false;
   const p = v.copy(cam.position); ship.worldToLocal(p); const near = Math.abs(p.z) < 7.5 && Math.abs(p.x) < 68 && p.y < 22;
-  if (t > roofT || roofed === null) { roofT = t + 220; const snap = roofed === null; ray.set(cam.position, up.set(0, 1, 0).applyQuaternion(ship.quaternion)); ray.far = 14; ray.firstHitOnly = true; roofed = near && meshes.some(m => m.visible && m.userData.solid && ray.intersectObject(m, false).length); ray.far = Infinity; if (snap) inside = +roofed; if (sea) sea.roofed = !!roofed }
+  if (t > roofT || roofed === null) { roofT = t + 220; const snap = roofed === null; snapped = snap; ray.set(cam.position, up.set(0, 1, 0).applyQuaternion(ship.quaternion)); ray.far = 14; ray.firstHitOnly = true; roofed = near && meshes.some(m => m.visible && m.userData.solid && ray.intersectObject(m, false).length); ray.far = Infinity; if (snap) inside = +roofed; if (sea) sea.roofed = !!roofed }
   inside += (roofed - inside) * Math.min(1, dt * 4);
-  const night = wet() ? T.MathUtils.clamp(1 - sea.sun.intensity / 1.2, 0, 1) : 0, on = Math.max(inside, night);
-  if (on > .02) { const L = nav.lamps.map(l => [(l[0] - p.x) ** 2 + ((l[1] - p.y) * 1.8) ** 2 + (l[2] - p.z) ** 2, l]).sort((a, b) => a[0] - b[0]);
-    LAMPS.forEach((l, i) => { const q = L[i]; l.intensity = q ? on * (q[1][1] > 12.3 ? 1.7 : 6) * Math.min(1, Math.max(0, (260 - q[0]) / 120)) : 0; if (q) l.position.set(q[1][0], q[1][1], q[1][2]) }) } else LAMPS.forEach(l => { l.intensity = 0 });
-  gl.toneMappingExposure = 1.1 + inside * .3; return inside;
+  const noon = wet() ? sea.day ?? 1 : 0, night = wet() ? T.MathUtils.clamp(1.6 - noon * 2.4, 0, 1) : 0, on = Math.max(inside, night);
+  upper = 1 - .6 * noon; if (glow) glow.u.uGlowDay.value = upper; burn(p.clone(), on, dt, snapped);
+  gl.toneMappingExposure = 1.1 + inside * (.4 + .35 * noon);                    // the eye opens up below return inside;
 }
 
 let last = 0, slow = 0;
@@ -246,7 +259,9 @@ function tick(t) {
   sound?.update(dt, plan || lines() ? 'plan' : wet() ? 'sea' : 'model');
   if (!live && !dirty) return; dirty = false;
   const far = cam.position.length(), aboard = spot || walker?.active; cam.near = plan ? Math.max(1, cam.position.distanceTo(orbit.target) - 90) : aboard ? .1 : Math.max(.3, Math.min((far - 80) * .5, wet() ? Math.abs(cam.position.y - 7.2) * .5 : 1e4)); cam.far = wet() ? 42000 : far + 120; cam.updateProjectionMatrix();
-  const h = sea?.hemi, i = indoors(t, dt), hi = h?.intensity, ei = scene.environmentIntensity; if (wet()) { h.intensity *= 1 - .62 * i; scene.environmentIntensity *= 1 - .75 * i }
+  const h = sea?.hemi, i = indoors(t, dt), hi = h?.intensity, ei = scene.environmentIntensity; if (wet() && !glow) { h.intensity *= 1 - .62 * i; scene.environmentIntensity *= 1 - .75 * i }
+  if (glow) glow.hung.visible = !lines() && !plan;
+  glow?.update(ship, lines() || plan ? 0 : 1, !!wet(), wet() && sea.sun, i);
   gl.render(scene, cam); if (wet()) { h.intensity = hi; scene.environmentIntensity = ei } place();
   // Ease the resolution down if the machine cannot keep up.
   if (live && document.visibilityState === 'visible') { slow = slow * .97 + dt * .03; if (slow > .028 && ratio > 1 && t > 9000) { ratio = Math.max(1, ratio - .25); gl.setPixelRatio(ratio); size(); slow = .016 } }
@@ -312,7 +327,7 @@ async function start(saved) {
   goto('Quarter', true);
   const mod = n => import(`./${n}.js`).catch(e => (console.error(n, e), null));
   try {
-    const [res, lab, nv, S, W, K, D, A] = await Promise.all([fetch(MODEL), fetch('labels.json').then(r => r.json()), fetch('nav.json').then(r => r.json()), mod('sea'), mod('wires'), mod('walk'), mod('drive'), mod('sound')]); if (!res.ok) throw new Error(res.status);
+    const [res, lab, nv, S, W, K, D, A, G] = await Promise.all([fetch(MODEL), fetch('labels.json').then(r => r.json()), fetch('nav.json').then(r => r.json()), mod('sea'), mod('wires'), mod('walk'), mod('drive'), mod('sound'), import('./light.js').then(q => q.createLight()).catch(e => (console.error('light', e), null))]); if (!res.ok) throw new Error(res.status);
     const rd = (/\.gz$/.test(MODEL) ? res.body.pipeThrough(new DecompressionStream('gzip')) : res.body).getReader(), parts = []; let got = 0; for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length; $('load').textContent = `Loading the ship, ${(got / 1e6).toFixed(1)} MB` }
     const g = await new GLTFLoader().parseAsync(await new Blob(parts).arrayBuffer(), ''); nav = nv; swings(nv.swings || []); drawn = new Set(nv.drawn);
     g.scene.traverse(o => {
@@ -320,7 +335,7 @@ async function start(saved) {
       if (m.map) { m.map.anisotropy = 8; if (!/papers|chart|dials|radio|ensign/.test(k)) { m.bumpMap = m.map; m.bumpScale = 1.4 } }
       if (k === 'glass') { m.transparent = true; m.opacity = .14; m.depthWrite = false }
       if (k === 'lampglass') { m.emissive.setHex(0xffb860); m.emissiveIntensity = 1.6 }
-      const c = o.geometry; c.computeBoundingBox(); o.userData = {n, m, glow: m.emissive.clone(), drawn: drawn.has(n.replace(/ \([^)]*\)$/, '')), solid: !THIN.test(n) && k !== 'glass'}; o.castShadow = k !== 'glass'; o.receiveShadow = true; meshes.push(o);
+      const c = o.geometry; c.computeBoundingBox(); o.userData = {n, m, glow: m.emissive.clone(), drawn: drawn.has(n.replace(/ \([^)]*\)$/, '')), solid: !THIN.test(n) && k !== 'glass'}; o.castShadow = k !== 'glass' && !/lamp/i.test(n); o.receiveShadow = true; meshes.push(o);
     });
     ship.add(g.scene); $('load').textContent = 'Getting under way'; await new Promise(r => setTimeout(r, 30));
     for (const m of meshes) m.geometry.computeBoundsTree({indirect: true});
@@ -332,6 +347,7 @@ async function start(saved) {
     $('plan').append(...PLANS.map((q, i) => { const o = document.createElement('optgroup'), seen = new Set(); o.label = q[1]; o.append(new Option(q[1], i + '/'));
       for (const l of labels.filter(l => l.k === q[0] && !SKIP.test(l.n)).sort((a, b) => a.n.localeCompare(b.n, 'en', {numeric: true}))) if (!seen.has(l.n)) { seen.add(l.n); o.append(new Option(HOLDS[l.n] ? `${l.n}, ${HOLDS[l.n]}` : l.n, `${i}/${labels.indexOf(l)}`)) } return o }));
     if (S) { sea = S.createSea({scene, ship, renderer: gl, camera: cam, nav}); for (const m of meshes) sea.frost?.(m.userData.m); $('weather').append(...sea.WEATHERS.map(w => new Option(w, w))) }
+    glow = G; if (glow) { for (const m of meshes) glow.lit(m.userData.m); nav.lamps.push(...glow.hang(ship)) }
     if (D) drive = D.createDrive({meshes, nav});
     if (W) { wires = W.createWires({ship, nav}); for (const m of wires.materials) { m.clippingPlanes = clip; const f = m.onBeforeCompile, k = m.customProgramCacheKey(); m.onBeforeCompile = (s, r) => { f.call(m, s, r); s.uniforms.uBlue = uBlue; s.fragmentShader = 'uniform float uBlue;\n' + s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.80, .85, .97), uBlue);') }; m.customProgramCacheKey = () => k + '|blue'; sea?.airy(m) } }
     if (K) { walker = K.createWalker({camera: cam, dom: canvas, ship, meshes: meshes.filter(m => !/, lowered/.test(m.userData.n)), nav, ui: {labels: labels.map(l => ({name: l.n, layer: l.k, p: l.p})), root: stage}}); walker.onexit = walked; (window.requestIdleCallback || setTimeout)(() => walker.prepare()) } else $('walk').hidden = true;
@@ -342,6 +358,6 @@ async function start(saved) {
   } catch (e) { $('load').textContent = 'The model could not be loaded. Reload the page to try again.'; console.error(e) }
 }
 requestAnimationFrame(tick);
-window.gabrielle = {get sea() { return sea }, get wires() { return wires }, get walker() { return walker }, get sound() { return sound }, take, goto, pick, cam, gl, get nav() { return nav }};   // handy in the console
+window.gabrielle = {get sea() { return sea }, get wires() { return wires }, get walker() { return walker }, get sound() { return sound }, get glow() { return glow }, take, goto, pick, cam, gl, get nav() { return nav }};   // handy in the console
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({...Object.fromEntries(ids.map(i => [i, $(i).type === 'checkbox' ? $(i).checked : $(i).value])), deck: level()[0], cam: (plan ? plan.back.cam : cam.position).toArray(), tgt: (plan ? plan.back.tgt : orbit.target).toArray(), spot: plan ? plan.back.spot : $('spot').value, plan: plan ? $('plan').value : '', side: !!plan?.side}));
 hot?.ready ? hot.ready(start) : start(hot?.data);

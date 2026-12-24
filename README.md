@@ -41,12 +41,15 @@ blender -b -P to_blend.py -- gabrielle.glb gabrielle.blend
 | `drive.py`, `drive.js` | Engine, shaft and screw, and their movement |
 | `rigging.py`, `wires.js` | Wires and flags, and their physics |
 | `sea.js`, `sea-common.js`, `water.js`, `weather.js` | Sea, sky and weather |
+| `bake.py`, `light.js`, `light.webp`, `light.json` | Bounced light |
 | `walk.js`, `viewer.js`, `index.html` | Walking, cameras, blueprint plans and side sections and the page |
 | `materials.py`, `textures/` | Materials. `textures/raw` holds the AI-generated originals; `process.py` turns them into the images used |
 
 `textures/generate.py` makes new originals through OpenRouter, which costs money. It reads the key from the file named in `OPENROUTER_KEY_FILE`.
 
 ## Sound
+
+`bake.py` works out how lamplight and daylight bounce through every room and stores it in `light.webp`; run it again after `make.py` (`python bake.py 320`, needs `embreex`). `light.js` looks each surface up in it, and scales the daylight by the hour, sun and clouds. It also hangs the cargo lamps in holds 1 and 3. With the weather on "Let it change", a day passes in 24 minutes.
 
 `sound.js` makes everything you hear, from the clips in `sounds/`. Rays from the ear measure the space around it: that sets the echo, how much weather gets in and whether you are in the lee. The crank angle strikes the engine, the bow booms when it meets a wave, and the rigging sings at the pitch its thickness gives it in that wind. Sound starts at the first click, and M or the corner button turns it off.
 
