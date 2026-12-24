@@ -2,6 +2,29 @@
 
 A walkable 3D model of the tramp steamer *Gabrielle* from *Beyond the Mountains of Madness*, built from her blueprint (`blueprint.ai`).
 
+![The Gabrielle under way in morning light, trailing smoke](screenshots/morning.jpg)
+
+![Side section in blueprint mode, showing the holds, engine room and deckhouse](screenshots/side-section.jpg)
+
+<table>
+<tr>
+<td width="50%"><img src="screenshots/gale.jpg" alt="The ship riding a heavy sea in a gale"><br>A gale</td>
+<td width="50%"><img src="screenshots/blizzard.jpg" alt="Snow driving across the decks, seen from above the stern"><br>A blizzard</td>
+</tr>
+<tr>
+<td width="50%"><img src="screenshots/aurora.jpg" alt="The ship at night under a green aurora"><br>Aurora at night</td>
+<td width="50%"><img src="screenshots/wheelhouse.jpg" alt="The ship's wheel, engine telegraph and windows over the bow"><br>The wheelhouse</td>
+</tr>
+<tr>
+<td width="50%"><img src="screenshots/radio.jpg" alt="Radio sets and switchboards in a small cabin"><br>The radio room</td>
+<td width="50%"><img src="screenshots/engine-room.jpg" alt="Red valve wheels, a ladder and the telegraph beside the engine"><br>The engine room</td>
+</tr>
+<tr>
+<td width="50%"><img src="screenshots/dogs.jpg" alt="Sled dogs in stacked wooden kennels in the hold"><br>The expedition's dogs</td>
+<td width="50%"><img src="screenshots/model.jpg" alt="A clean model of the ship on a stand in a boardroom by a fire"><br>The Model view</td>
+</tr>
+</table>
+
 ## Look at her
 
 The viewer loads files with `fetch`, so it needs a small web server:
