@@ -161,7 +161,7 @@ function stand(c) {
 }
 const deep = c => (c.group === 'Outside' || !!c.orbit) && !!c.eye && c.eye[1] < 6;           // rudder and propeller, and the cutaway of the shaft
 function take(i, now) {
-  const c = nav.cameras[i]; if (!c) return; $('spot').value = i; fly = null; roofed = null; const was = !spot && !walker?.active, out = !!(c.view || c.group === 'Outside' || c.orbit), go = () => {
+  const c = nav.cameras[i]; if (!c) return; if ($('spot').value !== String(i)) roofed = null; $('spot').value = i; fly = null; const was = !spot && !walker?.active, out = !!(c.view || c.group === 'Outside' || c.orbit), go = () => {
     if (!was && !out && !now) blend(600);
     if (level()[2]) { $('deck').value = 'whole'; apply() }
     if (c.view) { goto(c.view, now || !was); $('spot').value = i; $('fade').style.opacity = 0; return }
@@ -246,11 +246,14 @@ function indoors(t, dt) {
 
 let last = 0, slow = 0, touched = 0, settled = false; for (const e of ['pointerdown', 'wheel', 'keydown']) addEventListener(e, () => { touched = performance.now() }, {passive: true, capture: true});
 const wl = new T.Vector3(), g0 = new T.Vector3(0, -9.81, 0), ql = new T.Quaternion(), still = new T.Vector3();
+/** The eye stays above the waves. */
+function dryEye() { if (!wet()) return; const p = cam.position, low = Math.max(sea.heightAt(p.x, p.z), sea.heightAt(0, 0) - .5) + 1.3; if (p.y < low) { p.y = low; cam.lookAt(orbit.target); cam.updateMatrixWorld() } }
 function tick(t) {
   requestAnimationFrame(tick); const dt = Math.min(.1, (t - last) / 1000 || .016); last = t;
   const still_ = stood?.room.visible, live = !lines() && (!!wet() || walker?.active || !!drive && !still_);
   if (walker?.active) settled = false; else if (still_ && !settled && wires) { settled = true; for (let i = 0; i < 150; i++) wires.update(.033, {wind: wl.set(-7, 0, .6), gravity: g0.set(0, -9.81, 0)}); dirty = true }      // the flags are set as if in a breeze, and then nothing stirs
   orbit.autoRotate = !!still_ && !calm && !spot && !fly && !down && !walker?.active && t - touched > 14000; orbit.autoRotateSpeed = -.28;
+  if (!spot && !walker?.active) dryEye();                                               // a drag or the wheel may have dipped it since the last picture
   if (wet()) { sea.update(dt, t / 1000); ship.updateMatrixWorld(); sea.holdShadows(); const s = sea.sun; const k = s.position.toArray().map(q => Math.round(q * 2)).join(); if (k !== shadowKey) { shadowKey = k; gl.shadowMap.needsUpdate = true } report(t) }
   ship.updateMatrixWorld();
   if (wires && !lines() && live) { if (wet()) { wl.copy(sea.windLocal); g0.copy(sea.gravityLocal) } else { wl.copy(still); g0.set(0, -9.81, 0) } wires.update(dt, {wind: wl, gravity: g0}) }
@@ -262,8 +265,7 @@ function tick(t) {
     if (fly) { const k = Math.min(1, (t - fly.t) / fly.ms), e = k < 0 ? 0 : k * k * k * (k * (6 * k - 15) + 10), {s0, s1} = fly;
       orbit.target.lerpVectors(fly.a, fly.b, e); cam.position.setFromSphericalCoords(s0.radius + (s1.radius - s0.radius) * e + fly.wide * Math.sin(Math.PI * e), s0.phi + (s1.phi - s0.phi) * e, s0.theta + (s1.theta - s0.theta) * e).add(orbit.target); cam.position.y = Math.max(cam.position.y, fly.low); cam.fov = fly.f0 + (fly.f1 - fly.f0) * e; if (k >= 1) fly = null; dirty = true }
     orbit.update();
-    // The eye stays above the waves.
-    if (wet()) { const p = cam.position, low = Math.max(sea.heightAt(p.x, p.z), sea.heightAt(0, 0) - .5) + 1.3; if (p.y < low) { p.y = low; cam.lookAt(orbit.target) } }
+    dryEye();
     if (still_ && cam.position.y < -7) { cam.position.y = -7; cam.lookAt(orbit.target) }
   }
   sound?.update(dt, plan || lines() || still_ && !walker?.active ? 'plan' : wet() ? 'sea' : 'model');

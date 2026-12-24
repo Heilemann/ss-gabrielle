@@ -277,7 +277,7 @@ export function createWeather(kit) {
         void main(){ vec2 q = vec2(vP.x, sign(vP.y) * max(abs(vP.y) - vL, 0.)); float r = length(q);
           ${shape ? 'if (vL < 3.) { float t_ = atan(q.y, q.x); r *= 1. + (.20 * sin(t_ * 3. + vS * 50.) + .13 * sin(t_ * 5. + vS * 170.) + .08 * sin(t_ * 9. + vS * 90.) + .41) * (1. - vL / 3.); }' : ''}
           float t = vP.y / (1. + vL), thin = 1. - smoothstep(1., 5., vL) * vW * .38 * (1. - t); r /= thin; float a = smoothstep(1., ${shape ? '.3' : '.1'}, r) * mix(1., .30 + .70 * smoothstep(-1., .6, t), smoothstep(1., 5., vL)) * vA * (1. - vK); if (a < .004) discard; gl_FragColor = vec4(mix(mix(uColor * (.82 + .34 * fract(vS * 77.)), uHaze * .5, vUp * step(.45, fract(vS * 31.)) * .8) + vec3(.34, .25, .15) * vLamp, uHaze, vK), a)   /* against the sky half of them show dark */; ${OUT} }`});
-    const m = new T.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 30; m.visible = false; group.add(m); return {m, u, box, wind, down, sway, shut: shutter};
+    const m = new T.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 30; m.visible = false; group.add(m); return {m, u, box, wind, down, sway, strength, shut: shutter};
   }
   const snow = [
     {count: 22000, box: [15, 11, 15], wide: [.008, .032], least: 1.7, shutter: 1 / 55, sway: [.16, 1.7], shape: true, strength: 1, clear: [.35, 1.3]},
@@ -397,7 +397,7 @@ export function createWeather(kit) {
     camera.getWorldDirection(ahead); air.uPx.value = renderer.domElement.height * camera.projectionMatrix.elements[5] * .5;
     const carry = mix(.3, .95, smooth(5, 16, W)), flutter = calm < 1 ? .4 : 1;
     for (const [set, amt, k] of [[snow, weather.snow, carry], [rain, weather.rain, .8]]) for (const f of set) {
-      f.m.visible = amt > .02 && !under; if (!f.m.visible) continue; const u = f.u; u.uShut.value = f.shut * (set === rain ? 1 : mix(.3, 1, smooth(6, 18, W))); u.uAmt.value = Math.min(1, amt * (set === rain ? 1.2 : 1.7)); u.uMid.value.copy(kit.eye); u.uMid.value.x += ahead.x * f.box[0] * .38; u.uMid.value.y += ahead.y * f.box[1] * .38; u.uMid.value.z += ahead.z * f.box[2] * .38; u.uSway.value.set(f.sway[0] * flutter, f.sway[1] * mix(1, 3.2, smooth(8, 22, W)) * pace);
+      f.m.visible = amt > .02 && !under; if (!f.m.visible) continue; const u = f.u; const race = set === rain ? 0 : smooth(12, 24, W); u.uShut.value = f.shut * (set === rain ? 1 : mix(.3, 1, smooth(6, 18, W))) * (1 + 1.2 * race); u.uStrength.value = f.strength * (1 - .5 * race);      /* driven hard, each flake is a longer and fainter streak, so that one picture runs into the next */ u.uAmt.value = Math.min(1, amt * (set === rain ? 1.2 : 1.7)); u.uMid.value.copy(kit.eye); u.uMid.value.x += ahead.x * f.box[0] * .38; u.uMid.value.y += ahead.y * f.box[1] * .38; u.uMid.value.z += ahead.z * f.box[2] * .38; u.uSway.value.set(f.sway[0] * flutter, f.sway[1] * mix(1, 3.2, smooth(8, 22, W)) * pace);
       CLASSES.forEach(([fast, sink, off], i) => { const s = f.wind * k * fast, v = u.uVel.value[i].set((app.x - app.z * off) * s, -f.down * (set === rain ? .8 + sink * .2 : sink), (app.z + app.x * off) * s), q = u.uShift.value[i]; v.multiplyScalar(pace); q.addScaledVector(v, dt); q.set(q.x % f.box[0], q.y % f.box[1], q.z % f.box[2]) }) }
     splash.m.visible = weather.rain > .03 && !under; splash.u.uAmt.value = weather.rain;
     const v = rain[1].u.uVel.value[1]; if (v.y) airU.uAirSlant.value.set(-v.x / v.y, -v.z / v.y);
