@@ -242,7 +242,7 @@ const wl = new T.Vector3(), g0 = new T.Vector3(0, -9.81, 0), ql = new T.Quaterni
 function tick(t) {
   requestAnimationFrame(tick); const dt = Math.min(.1, (t - last) / 1000 || .016); last = t;
   const live = !lines() && (!!wet() || walker?.active || !!drive);
-  if (wet()) { sea.update(dt, t / 1000); const s = sea.sun; const k = s.position.toArray().map(q => Math.round(q * 2)).join(); if (k !== shadowKey) { shadowKey = k; gl.shadowMap.needsUpdate = true } report(t) }
+  if (wet()) { sea.update(dt, t / 1000); ship.updateMatrixWorld(); sea.holdShadows(); const s = sea.sun; const k = s.position.toArray().map(q => Math.round(q * 2)).join(); if (k !== shadowKey) { shadowKey = k; gl.shadowMap.needsUpdate = true } report(t) }
   ship.updateMatrixWorld();
   if (wires && !lines() && live) { if (wet()) { wl.copy(sea.windLocal); g0.copy(sea.gravityLocal) } else { wl.copy(still); g0.set(0, -9.81, 0) } wires.update(dt, {wind: wl, gravity: g0}) }
   if (live) drive?.update(dt);

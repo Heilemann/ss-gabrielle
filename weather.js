@@ -235,6 +235,9 @@ export function createWeather(kit) {
   const hemi = new T.HemisphereLight(0xffffff, 0x445055, 1); group.add(hemi);
   const sun = new T.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -.0006; sun.shadow.normalBias = .1;
   Object.assign(sun.shadow.camera, {left: -76, right: 76, top: 46, bottom: -46, near: 10, far: 280}); ship.add(sun, sun.target); sun.target.position.set(0, 9, 0);
+  // The shadows are drawn only now and then. In between they must ride with her as she rolls, or they slide off what casts them.
+  const sh = sun.shadow, drawnAt = sh.updateMatrices, held = new T.Matrix4(), back = new T.Matrix4(); sh.updateMatrices = l => { drawnAt.call(sh, l); held.copy(sh.matrix).multiply(ship.matrixWorld) };
+  const holdShadows = () => sh.matrix.copy(held).multiply(back.copy(ship.matrixWorld).invert());
   const shadowDir = V();
 
   const smoke = puffs(kit, 420, 1.1); let smokeDue = 0, funnel = null;
@@ -404,6 +407,6 @@ export function createWeather(kit) {
   /** Goes straight to a weather by name, or to whatever the passing systems give. */
   function jump(n) { if (n) pick(n); forecast(0, true); weather.sea = Math.hypot(Math.min(5.4, .0165 * weather.wind ** 2) + .15, weather.swell); weather.waveDir = dir; weather.settled = {Snow: .8, Blizzard: .92}[weather.name] ?? 0; plaster = weather.name === 'Blizzard' ? .85 : 0; wet = clamp(weather.rain * 1.6); envWait = 0; envKey = -99; skyState() }
   function pick(n) { if (!AIM[n]) return false; auto = false; name = n; hurry = 12; return true }
-  return {before, after, jump, pick, sun, hemi, fog, frost: m => airy(frost(m, kit), kit), airy: m => airy(m, kit), get env() { return env },
+  return {before, after, jump, pick, sun, hemi, holdShadows, fog, frost: m => airy(frost(m, kit), kit), airy: m => airy(m, kit), get env() { return env },
     get day() { return day }, get hour() { return hour }, set hour(h) { hour = ((h % 24) + 24) % 24; envWait = 0 }, get auto() { return auto }, set auto(v) { auto = !!v }};
 }

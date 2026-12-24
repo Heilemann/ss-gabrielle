@@ -39,6 +39,6 @@ export function createSea({scene, ship, renderer, camera, nav}) {
 
   // Start in whatever the passing systems give, with the sea already running.
   air.jump(); water.settle(); setVisible(true);
-  return {update, group, weather, setWeather, setVisible, frost: air.frost, airy: air.airy, set roofed(v) { kit.roofed = v }, heightAt: water.heightAt, windLocal, gravityLocal, sun, hemi, WEATHERS, ride: water.ride,
+  return {update, group, weather, setWeather, setVisible, holdShadows: air.holdShadows, frost: air.frost, airy: air.airy, set roofed(v) { kit.roofed = v }, heightAt: water.heightAt, windLocal, gravityLocal, sun, hemi, WEATHERS, ride: water.ride,
     setHour(h) { air.hour = h }, get day() { return air.day }, get hour() { return air.hour }, get auto() { return air.auto }, set auto(v) { air.auto = v }};
 }
