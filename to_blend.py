@@ -10,4 +10,6 @@ for o in [o for o in bpy.data.objects if o.type=='MESH']:
     c.objects.link(o)
 for o in [o for o in bpy.data.objects if o.type=='EMPTY']: bpy.data.objects.remove(o)
 bpy.context.preferences.filepaths.save_version=0
+bpy.ops.file.pack_all()                  # the surfaces travel inside the file
+for i in bpy.data.images: i.filepath = i.filepath_raw = '//textures/'+i.name
 bpy.ops.wm.save_as_mainfile(filepath=a[1],compress=True); print('COLL',[c.name for c in bpy.data.collections],len(bpy.data.objects))

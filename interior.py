@@ -19,20 +19,23 @@ def keep(layer, name, mat, *ms):
         if m is not None: bag.setdefault((layer, name, mat, 'uv' in m.metadata), []).append(m)
 
 # ---------------------------------------------------------------- shapes
-def box(x0, x1, y0, y1, z0, z1): return trimesh.creation.box(bounds=[(min(x0, x1), min(y0, y1), min(z0, z1)), (max(x0, x1), max(y0, y1), max(z0, z1))])
+box = B.block
+def rod(a, b, r, n=8): return B.rod(a, b, r, B.sides(r, n))
+def pipe(pts, r, n=8): return B.pipe(pts, r, B.sides(r, n))
 def turn(prof, c=(0, 0, 0), n=16):
-    m = revolve(np.array(prof, float), sections=n); m.apply_translation(c); return m
+    prof = np.array(prof, float); m = revolve(prof, sections=B.sides(prof[:, 0].max(), n)); m.apply_translation(c); return m
 def soft(x0, x1, y0, y1, z0, z1, p=3.2, n=12, k=6):
     """A cushion: a rounded block."""
+    n, k = max(9, round(n*1.35)), max(5, round(k*1.35))
     a = np.linspace(0, 2*math.pi, n*2, endpoint=False); b = np.linspace(-math.pi/2, math.pi/2, k+1); e = 2/p; f = lambda q: np.sign(q)*np.abs(q)**e
     V = [((x0+x1)/2+(x1-x0)/2*f(math.cos(t))*f(math.cos(s)), (y0+y1)/2+(y1-y0)/2*f(math.cos(t))*f(math.sin(s)), (z0+z1)/2+(z1-z0)/2*f(math.sin(t))) for t in b for s in a]
     N = n*2; F = []
     for i in range(k):
         for j in range(N): q, r = i*N+j, i*N+(j+1) % N; F += [(q, r, q+N), (r, r+N, q+N)]
-    m = trimesh.Trimesh(V, F, process=False); m.fix_normals(); return m
+    m = trimesh.Trimesh(V, F, process=False); m.fix_normals(); m.metadata['round'] = True; return m
 def cover(x0, x1, y0, y1, z0, z1, along='x'):
     """Blanket: a rounded block with the stripes running across it once."""
-    m = soft(x0, x1, y0, y1, z0, z1, 7, 8, 4); v = m.vertices
+    m = soft(x0, x1, y0, y1, z0, z1, 7, 9, 5); m.metadata.clear(); v = m.vertices
     s, t = (v[:, 0]-x0, v[:, 1]) if along == 'x' else (v[:, 1]-y0, v[:, 0])
     m.metadata['uv'] = np.c_[(t+v[:, 2])*M, s/((x1-x0) if along == 'x' else (y1-y0))]; return m
 
@@ -96,7 +99,8 @@ def basin(mirror=True):
     if mirror:
         p('Shaving mirrors', 'furniture', box(1, w-1, .15, .45, 12.7, 18)); p('Shaving mirrors', 'glass', box(1.35, w-1.35, .4, .5, 13.05, 17.65))
         p('Shaving mirrors', 'furniture', box(.9, w-.9, .15, 1.5, 12.1, 12.4)); p('Shaving mirrors', 'white_china', turn([(0, 0), (.42, 0), (.45, 1), (.38, 1), (.36, .15), (0, .15)], (1.8, .9, 12.4), 10))
-        p('Towels', 'canvas', soft(w-.9, w-.2, .5, 3.4, 4.4, 8.6, 6, 6, 4))
+        p('Towels', 'brass', rod((w-.35, .2, 7.7), (w-.35, 3.9, 7.7), .13, 8), rod((w-.35, .2, 7.7), (w-.35, .32, 7.7), .4, 12))
+        ys = np.linspace(.9, 3.5, 16); q = B.wall([(w-.15+.05*math.sin(y*4.2), y) for y in ys], 4.0, 7.75, .12); q2 = B.wall([(w-.55+.05*math.sin(y*3.7+1), y) for y in ys], 5.0, 7.75, .12); p('Towels', 'canvas', q, q2, rod((w-.35, .9, 7.74), (w-.35, 3.5, 7.74), .27, 12))
     return p
 def chair():
     w = 4.8; p = Piece(w); f = lambda *m: p('Chairs', 'furniture', *m)                                  # sits facing +y; back at y=0
@@ -252,8 +256,17 @@ def rooms(view, region, z0, height, layer, head):
     B.swing(gates, dl, z0)
     for d in dl:                                                          # door furniture: panels and knobs
         a, b = np.array(d.coords[0]), np.array(d.coords[-1]); W = unary_union(wl); h, t = (a, b) if W.distance(Point(a)) < W.distance(Point(b)) else (b, a); u = (t-h)/np.linalg.norm(t-h); n = np.array((-u[1], u[0])); k = t-u*.9
-        for s in (1, -1): keep(layer, 'Door handles', 'brass', rod((*(k+n*.2*s), z0+9), (*(k+n*.75*s), z0+9), .14, 5), rod((*(k+n*.65*s), z0+9), (*(k+n*1.05*s), z0+9), .34, 8))
+        for s in (1, -1): keep(layer, 'Door handles', 'brass', *door_brass(k, n*s, u, h, z0, s))
+        tall = min(height, head)-.4; w = np.linalg.norm(t-h)                                        # rails and stiles stand proud of the leaf, so that it shows two panels
+        for s in (1, -1):
+            R = np.eye(4); R[:2, 0] = u; R[:2, 1] = n*s; R[:2, 3] = h; R[2, 3] = z0; R[:3, 2] = (0, 0, 1)
+            if s < 0: R[:2, 1] = n; R[:2, 3] = h-n*.76
+            for a0, a1, b0, b1 in ((.15, 1.35, .5, tall), (w-1.35, w-.15, .5, tall), (1.35, w-1.35, .5, 2.5), (1.35, w-1.35, 8.2, 9.8), (1.35, w-1.35, tall-1.5, tall)): m = B.block(a0, a1, .2, .56, b0, b1, .17); m.apply_transform(R); keep(layer, 'Door panels', 'door', m)
     return out, unary_union([LineString(g).buffer(1.0, cap_style=2) for g in gates])
+def door_brass(k, n, u, h, z0, s):
+    """A turned knob on its rose, a keyhole plate and, on one side, three hinge knuckles."""
+    T = trimesh.geometry.align_vectors((0, 0, 1), (*n, 0)); T[:3, 3] = (*(k+n*.54), z0+9); knob = turn([(.5, 0), (.5, .09), (.17, .16), (.17, .42), (.4, .56), (.42, .8), (.24, .97), (0, 1.0)], n=12); knob.apply_transform(T); out = [knob, rod((*(k+n*.5), z0+7.6), (*(k+n*.62), z0+7.6), .26, 12)]
+    return out+([rod((*(h+n*.3), z0+q), (*(h+n*.3), z0+q+1.1), .2, 10) for q in (2.4, 10, 17.4)] if s > 0 else [])
 def room_at(rs, x, y): return next(r for r in rs if r.contains(Point(x, y)))
 def floor(region, z, mat, layer, name): keep(layer, name, mat, prism(region, z, z+.12))
 
@@ -436,20 +449,31 @@ for r in rs:
     if not wh: floor(r, z, 'lino', L, 'Linoleum floors')
 deckhead(sbox(861.7, -15.8, 922.6, 15.8), 208.4, UP)
 c = (917.4, 0)
+def block_at(c, a, r, w, d, z0, z1, z):
+    m = box(r-d/2, r+d/2, -w/2, w/2, z0, z1); m.apply_transform(trimesh.transformations.rotation_matrix(a, (0, 0, 1))); m.apply_translation((*c, z)); return m
 keep(L, 'Binnacle', 'furniture', turn([(0, 0), (2.1, 0), (2.1, .5), (1.6, .9), (1.45, 7.6), (1.8, 8.2), (1.8, 8.6), (0, 8.6)], (*c, z), 24))
-keep(L, 'Binnacle', 'brass', turn([(1.75, 8.6), (1.9, 8.7), (1.9, 10), (1.75, 10), (1.7, 9.6)], (*c, z), 28)); keep(L, 'Binnacle', 'dials', dial((c[0], 0, z+9.65), (0, 0, 1), 1.7, 'bl', (1, 0, 0)))
-for s in (1, -1): keep(L, 'Binnacle', 'redlead' if s > 0 else 'dado', trimesh.creation.icosphere(2, 1.0).apply_translation((c[0], s*2.95, z+9.2))); keep(L, 'Binnacle', 'brass', rod((c[0], s*1.8, z+8.8), (c[0], s*3, z+8.4), .2, 8))
+keep(L, 'Binnacle', 'brass', turn([(1.75, 8.5), (1.98, 8.6), (2.02, 8.8), (1.9, 8.95), (1.9, 9.8), (2.02, 9.95), (1.98, 10.12), (1.8, 10.12), (1.7, 9.6)], (*c, z), 36), turn([(1.62, .5), (2.16, .5), (2.16, .72), (1.62, .8)], (*c, z), 32), turn([(1.46, 7.3), (1.62, 7.36), (1.62, 7.6), (1.5, 7.7)], (*c, z), 32), rod((c[0]-1.56, 0, z+4.6), (c[0]-1.75, 0, z+4.6), .5, 16))
+keep(L, 'Binnacle', 'furniture', *[block_at(c, a, 1.42, .3, .5, 1.1, 7.2, z) for a in np.arange(8)*math.pi/4+math.pi/8]); keep(L, 'Binnacle', 'dials', dial((c[0], 0, z+9.65), (0, 0, 1), 1.7, 'bl', (1, 0, 0)))
+for s in (1, -1): keep(L, 'Binnacle', 'redlead' if s > 0 else 'dado', trimesh.creation.icosphere(3, 1.0).apply_translation((c[0], s*2.95, z+9.2))); keep(L, 'Binnacle', 'brass', rod((c[0], s*1.8, z+8.8), (c[0], s*3, z+8.4), .2, 8))
 keep(L, 'Helmsman\'s grating', 'wood', *[box(901.8, 909.8, y, y+.55, z+.3, z+.6) for y in np.arange(-3.8, 3.6, 1.05)], *[box(x, x+.5, -3.8, 3.8, z, z+.3) for x in (902, 905.6, 909.2)])
 for y in (7.2,):                                                          # engine telegraph, dial faces aft toward the officer
     t = (916.2, y); keep(L, 'Engine telegraph', 'brass', turn([(0, 0), (1.5, 0), (1.5, .4), (.8, .8), (.62, 1.6), (.62, 8.6), (.9, 9.2), (0, 9.2)], (*t, z), 20), rod((t[0]-.75, y, z+11.4), (t[0]+.75, y, z+11.4), 2.35, 30), rod((t[0]-1.0, y, z+11.4), (t[0]-.98, y+1.5, z+14.6), .2, 8)); keep(L, 'Engine telegraph', 'furniture', rod((t[0]-1.0, y+1.45, z+14.3), (t[0]-1.0, y+1.75, z+15.2), .32, 10))
+    H = trimesh.geometry.align_vectors((0, 0, 1), (1, 0, 0))
+    for s in (1, -1): q = torus(2.32, .15, major_sections=40, minor_sections=8); q.apply_transform(H); q.apply_translation((t[0]+s*.78, y, z+11.4)); keep(L, 'Engine telegraph', 'brass', q, rod((t[0]+s*.8, y, z+11.4), (t[0]+s*1.06, y, z+11.4), .3, 14))
+    keep(L, 'Engine telegraph', 'brass', turn([(1.5, .4), (1.62, .3), (1.62, .1), (1.5, 0)], (*t, z), 32), turn([(.6, 5), (.78, 5.1), (.78, 5.4), (.6, 5.5)], (*t, z), 24))
     for s in (1, -1): keep(L, 'Engine telegraph', 'dials', dial((t[0]+s*.8, y, z+11.4), (s, 0, 0), 2.2, 'tr'))
 for k, y in enumerate((-6.2, -7.8, -9.4)):                                # voice pipes: engine room, captain, flying bridge
-    keep(L, 'Voice pipes', 'brass', pipe([(921.9, y, z), (921.9, y, z+9.4), (920.9, y, z+10.6)], .32, 8), turn([(.3, 0), (.75, .9), (.8, .9), (.4, 0)], (0, 0, 0), 14).apply_transform(trimesh.transformations.translation_matrix((920.9, y, z+10.6)) @ trimesh.transformations.rotation_matrix(-math.pi/4, (0, 1, 0))))
+    keep(L, 'Voice pipes', 'brass', pipe([(921.9, y, z), (921.9, y, z+9.4), (920.9, y, z+10.6)], .32, 8), turn([(.32, 0), (.36, .35), (.5, .7), (.74, .98), (.84, 1.04), (.86, .98), (.78, .88), (.56, .62), (.42, .3), (.38, 0)], (0, 0, 0), 28).apply_transform(trimesh.transformations.translation_matrix((920.9, y, z+10.6)) @ trimesh.transformations.rotation_matrix(-math.pi/4, (0, 1, 0))))
 keep(L, 'Wheelhouse shelf', 'furniture', box(919.9, 922.5, 9.6, 15.4, z+10.6, z+11), box(919.9, 920.2, 9.6, 15.4, z+11, z+11.4)); keep(L, 'Binoculars', 'black', *[rod((920.9, 12+d, z+11.3), (920.9, 12+d, z+12.9), .42, 10) for d in (0, .95)], *[rod((920.9, 12+d, z+12.9), (920.9, 12+d, z+13.6), .28, 10) for d in (0, .95)])
 at(clock(1.4, 17), L, z, '+x', 887.5, -12); at(clock(1.2, 13.4, 'br', 'Barometers'), L, z, '+x', 887.5, -12); at(stool(), L, z, 0, (917.5, -13.6), 0); at(picture(3.6, 3.6, 'tr', z=12), L, z, '+y', -15.7, 895)
+def rolled(p, x, z, a, b):
+    """A signal flag rolled up and pushed into its hole: the turns show at the end, with the toggle and its bit of line."""
+    t = np.linspace(0, 5.2*math.pi, 46); r = .16+.62*t/t[-1]; path = [(x+q*math.cos(u), z+q*.94*math.sin(u)) for q, u in zip(r, t)]
+    m = prism(LineString(path).buffer(.05, cap_style=2), 0, 1); V = m.vertices.copy(); m.vertices = np.c_[V[:, 0], .9+V[:, 2]*2.1, V[:, 1]]; m.fix_normals(); p('Signal flag locker', a, m)
+    p('Signal flag locker', b, rod((x, .9, z), (x, 1.3, z), .74, 18), rod((x, 1.9, z), (x, 2.5, z), .815, 20)); p('Signal flag locker', 'wood', rod((x-.3, 3.08, z+.1), (x+.3, 3.12, z-.12), .09, 8))
 p = Piece(9)('Signal flag locker', 'furniture', box(0, 9, .2, 3.4, .4, .7), box(0, 9, .2, .4, .4, 9), *[box(.05+k*2.2, .25+k*2.2, .2, 3.4, .4, 9) for k in range(5)], *[box(0, 9, .2, 3.4, h, h+.25) for h in (3.2, 6, 8.8)])
 for i in range(4):
-    for j in range(3): p('Signal flag locker', rnd.choice(['redlead', 'canvas', 'dado', 'buff', 'white', 'metal']), soft(.45+i*2.2, 2.05+i*2.2, .7, 3.2, .75+j*2.75, 2.5+j*2.75, 3, 6, 4))
+    for j in range(3): rolled(p, 1.25+i*2.2, 1.55+j*2.75, rnd.choice(['redlead', 'canvas', 'dado', 'buff', 'white', 'metal']), rnd.choice(['white', 'canvas', 'redlead', 'metal']))
 at(p, L, z, '-y', 15.7, 897)
 for y in (-14.2, -10.4): at(extinguisher(), L, z, '+x', 887.5, y)
 fixture(905, -7, 208.4, UP); fixture(905, 8, 208.4, UP)

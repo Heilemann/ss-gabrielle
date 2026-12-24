@@ -3,8 +3,8 @@
 set -e
 cd "$(dirname "$0")"
 rm -rf site; mkdir -p site/textures site/sounds site/room
-cp viewer.js sea.js sea-common.js weather.js water.js wires.js walk.js drive.js sound.js light.js stand.js light.json light.webp labels.json nav.json site/
-cp textures/ensign.jpg textures/expedition.jpg textures/icon.png site/textures/
+cp viewer.js sea.js sea-common.js weather.js water.js wires.js walk.js drive.js sound.js light.js fine.js stand.js light.json light.webp labels.json nav.json site/
+cp textures/*.jpg textures/icon.png site/textures/
 cp sounds/* site/sounds/
 cp room/*.webp room/*.json site/room/
 gzip -9 -n -c room/room.glb > site/room/room.glb.gz

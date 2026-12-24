@@ -49,7 +49,7 @@ def apply():
             if (layer, name) == ('hull', 'bulwark'):
                 v = m.vertices.view(np.ndarray).copy(); e = (v[:, 0] < 262) | (v[:, 0] > 1474); v[:, 2] += e*6*np.clip((v[:, 2]-151)/6.1, 0, 1); m.vertices = v
             else: move(m, name, layer)
-    B.open_up({'main deck': 0, 'boat deck': HOUSE[1][2], 'bridge deck': HOUSE[2][2]})
+    B.open_up({'main deck': 0, 'hull': 0, 'boat deck': HOUSE[1][2], 'bridge deck': HOUSE[2][2]})
     n = B.nav
     for q in n['stairs']:
         c = sum(q['w'])/2

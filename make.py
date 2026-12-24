@@ -9,16 +9,22 @@ from materials import MAT
 HERE = os.path.dirname(os.path.abspath(__file__))
 T = np.array([[M, 0, 0, -X0*M], [0, 0, M, 0], [0, -M, 0, 0], [0, 0, 0, 1]])       # to metres, y up, keel at 0, amidships at 0
 
-def mesh_arrays(ms, tile):
+def mesh_arrays(ms, tile, bend=46):
     """One part: smooth-shaded, moved to metres, with every face mapped flat along its main direction at true size."""
     V, N, U, F, n = [], [], [], [], 0
     for m in ms:
         uv = m.metadata.get('uv')
-        if uv is None: m = trimesh.graph.smooth_shade(m, angle=math.radians(32))
-        m = m.copy(); m.apply_transform(T); v, nn, f = np.array(m.vertices), np.array(m.vertex_normals), np.array(m.faces)
+        easy = uv is None and m.metadata.get('round')
+        if uv is None and not easy: m = trimesh.graph.smooth_shade(m, angle=math.radians(bend))
+        m = m.copy(); m.apply_transform(T); v, f = np.array(m.vertices), np.array(m.faces)
+        if easy:                                                         # shaded round its eased edges: each corner leans the way its largest face does
+            k = np.cross(v[f[:, 1]]-v[f[:, 0]], v[f[:, 2]]-v[f[:, 0]]); nn = np.zeros_like(v); [np.add.at(nn, f[:, i], k) for i in range(3)]; nn /= np.maximum(np.linalg.norm(nn, axis=1), 1e-12)[:, None]
+        else: nn = np.array(m.vertex_normals)
         if uv is None:
             fn = np.abs(np.nan_to_num(m.face_normals)); ax = np.argmax(fn*(1, 1.0001, 1.0002), axis=1)
-            key = f*3+ax[:, None]; k, inv = np.unique(key.ravel(), return_inverse=True); i, a = k//3, k % 3; v, nn = v[i], nn[i]; f = inv.reshape(-1, 3)
+            if easy == 'block': ax = np.argmax(np.abs(nn), axis=1)[f]; key = f*3+ax      # one mapping a corner: only the narrow eased edges run from one to the next
+            else: key = f*3+ax[:, None]
+            k, inv = np.unique(key.ravel(), return_inverse=True); i, a = k//3, k % 3; v, nn = v[i], nn[i]; f = inv.reshape(-1, 3)
             uv = np.where((a == 0)[:, None], v[:, [2, 1]], np.where((a == 1)[:, None], v[:, [0, 2]], v[:, [0, 1]]))*(1, -1)/tile
             uv[a == 1, 1] *= -1
         V.append(v); N.append(nn); U.append(uv); F.append(f+n); n += len(v)
@@ -39,15 +45,17 @@ class Glb:
         sheet, _, tint, metal, rough = MAT[k]; f = f'{HERE}/textures/{sheet}.jpg'; pic = sheet and not plain and os.path.exists(f)
         q = dict(baseColorFactor=[round(min(1, c*(1 if pic or not sheet else .5))**2.2, 4) for c in tint]+[1], metallicFactor=metal, roughnessFactor=rough)
         if pic:
-            if sheet not in s.tex: s.d['images'].append(dict(bufferView=s.view(open(f, 'rb').read()), mimeType='image/jpeg', name=sheet)); s.d['textures'].append(dict(sampler=0, source=len(s.d['images'])-1)); s.tex[sheet] = len(s.d['textures'])-1
+            if sheet not in s.tex: s.d['images'].append(dict(uri=f'textures/{sheet}.jpg', name=sheet)); s.d['textures'].append(dict(sampler=0, source=len(s.d['images'])-1)); s.tex[sheet] = len(s.d['textures'])-1
             q['baseColorTexture'] = dict(index=s.tex[sheet])
         s.d['materials'].append(dict(name=k, doubleSided=True, pbrMetallicRoughness=q)); s.mat[k] = len(s.d['materials'])-1; return s.mat[k]
     def part(s, name, mat, V, N, U, F):
+        bare = 'baseColorTexture' not in s.d['materials'][mat]['pbrMetallicRoughness']; U = U*0 if bare else U       # plain colour needs no mapping
         n = np.nan_to_num(N[F.ravel()]); n /= np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]; n8 = np.zeros((len(n), 4), 'i1'); n8[:, :3] = np.round(n*127)
         row = np.c_[np.round(V[F.ravel()]*5000), n8[:, :3], np.round(U[F.ravel()]*4096)].astype('i4'); key = np.ascontiguousarray(row).view(np.dtype((np.void, row.shape[1]*4))).ravel()
         _, first, inv = np.unique(key, return_index=True, return_inverse=True); order = np.argsort(first); rank = np.empty_like(order); rank[order] = np.arange(len(order)); first = first[order]; f = rank[inv.ravel()].reshape(-1, 3)
         f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]; v = V[F.ravel()][first].astype('<f4'); lo, hi = v.min(0), v.max(0); s.lo, s.hi = np.minimum(s.lo, lo), np.maximum(s.hi, hi); s.tri += len(f); small = len(v) < 65535
-        at = dict(POSITION=s.acc(v, 5126, 'VEC3', min=lo.tolist(), max=hi.tolist()), NORMAL=s.acc(n8[first], 5120, 'VEC3', stride=4, normalized=True), TEXCOORD_0=s.acc(U[F.ravel()][first].astype('<f4'), 5126, 'VEC2'))
+        at = dict(POSITION=s.acc(v, 5126, 'VEC3', min=lo.tolist(), max=hi.tolist()), NORMAL=s.acc(n8[first], 5120, 'VEC3', stride=4, normalized=True))
+        if not bare: at['TEXCOORD_0'] = s.acc(U[F.ravel()][first].astype('<f4'), 5126, 'VEC2')
         s.d['meshes'].append(dict(name=name, primitives=[dict(attributes=at, indices=s.acc(f.ravel().astype('<u2' if small else '<u4'), 5123 if small else 5125, 'SCALAR', target=34963), material=mat)]))
         s.d['nodes'].append(dict(name=name, mesh=len(s.d['meshes'])-1, extras=dict(name=name))); s.d['scenes'][0]['nodes'].append(len(s.d['nodes'])-1)
     def save(s, path):
@@ -66,7 +74,7 @@ def main():
     for l, n, _ in B.parts: count[l, n] = count.get((l, n), 0)+1
     for (layer, name, mat), ms in B.parts.items():
         if not ms: continue
-        V, N, U, F = mesh_arrays(ms, MAT[mat][1]); label = f'{layer} / {name}'
+        V, N, U, F = mesh_arrays(ms, MAT[mat][1], 32 if layer == 'hull' else 46); label = f'{layer} / {name}'
         if (layer, name) == ('hull', 'shell'):                            # black topsides, red below the boot-topping
             low = V[F][:, :, 1].mean(1) < 84.5*M
             put(label+' (topsides)', 'hull', V, N, U, F[~low]); put(label+' (bottom)', 'bottom', V, N, U*MAT['hull'][1]/MAT['bottom'][1], F[low]); continue

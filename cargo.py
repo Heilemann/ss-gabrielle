@@ -101,8 +101,8 @@ def drums(xs, ys, z, layer, tiers=3):
         for i, x in enumerate(xs):
             for j, y in enumerate(ys):
                 edge = i in (0, len(xs)-1) or j in (0, len(ys)-1)
-                if edge: ms.append(lathe(full, (x, y, zz), n=14))
-                elif t == tiers-1: ms.append(lathe([(0, 9.5), (3.0, 9.5), (3.25, 9.95), (3.25, 8)][::-1], (x, y, zz), n=12))
+                if edge: ms.append(lathe(full, (x, y, zz), n=16, plain=True))
+                elif t == tiers-1: ms.append(lathe([(0, 9.5), (3.0, 9.5), (3.25, 9.95), (3.25, 8)][::-1], (x, y, zz), n=12, plain=True))
                 if t == tiers-1: lid.append(rod((x+1.9, y, zz+9.5), (x+1.9, y, zz+9.9), .45, 8))
         if t < tiers-1: add(layer, 'dunnage', 'wood', *[bb(xs[0]-4, xs[-1]+4, y-1.6, y+1.6, zz+10, zz+10.4) for y in np.arange(ys[0]-1, ys[-1]+3, 5.2)])
     add(layer, 'gasoline drums', 'yellow', *ms); add(layer, 'gasoline drums', 'metal', *lid)
@@ -149,7 +149,7 @@ add(TW, f, 'wood', *[bb(x, x+1.6, y0-1, y0+15, z+1.2+k, z+2.6+k) for x in (x0+4,
 cluster(1292, 0, TW, 138, 1); cluster(1396, 0, TW, 138, -1); cluster(1310, 0, LO, tween_z(1310)-1, 1)
 z = tank_top(1330)                                                       # eighty tanks of oxygen, boarded over
 for k in range(20):
-    for t in range(4): x = 1318+k*2.55+(1.27 if t % 2 else 0); add(LO, 'oxygen tanks', 'dado', lathe([(0, 0), (1.15, 0), (1.15, 9), (.8, 10), (.35, 10.4), (.35, 11.2), (0, 11.2)], (x, 14, z+1.9+t*2.15), 'y', 9))
+    for t in range(4): x = 1318+k*2.55+(1.27 if t % 2 else 0); add(LO, 'oxygen tanks', 'dado', lathe([(0, 0), (1.15, 0), (1.15, 9), (.8, 10), (.35, 10.4), (.35, 11.2), (0, 11.2)], (x, 14, z+1.9+t*2.15), 'y', 11, True))
 add(LO, 'dunnage', 'wood', *[bb(1314, 1372, y, y+1.6, z, z+.8) for y in (15, 22)], *[bb(1315+k*4.6, 1319+k*4.6, 12.6, 26.4, z+10.4, z+11) for k in range(9)], *[bb(x, x+1.6, y, y+1.4, z, z+12) for x in (1314.6, 1371) for y in (13.6, 24)])
 add(LO, 'lashings', 'rope', rope_over(1326, 1362, 13, 26, z, z+11.1))
 for k in range(6): add(LO, 'dunnage', 'wood', bb(1300, 1350, -52+k*4.4, -48.4+k*4.4, z, z+.7), bb(1306, 1356, -50+k*4, -46.6+k*4, z+.75, z+1.4))

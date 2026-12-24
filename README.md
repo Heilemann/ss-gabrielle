@@ -12,7 +12,7 @@ python3 -m http.server 8000
 
 Then open http://localhost:8000. It downloads three.js from a CDN.
 
-`gabrielle.blend` opens in Blender, and `gabrielle.glb` opens in most 3D programs.
+`gabrielle.blend` opens in Blender, and `gabrielle.glb` opens in most 3D programs, as long as the `textures/` folder is next to it.
 
 ## Build her
 
@@ -44,6 +44,7 @@ blender -b -P to_blend.py -- gabrielle.glb gabrielle.blend
 | `stand.js` | The Model view: clean paint, the boardroom and its fire, lens blur and glow |
 | `room.py`, `room_skins.py`, `room_light.py` | Build the boardroom into `room/`: furniture, surfaces and baked light. Run `room_skins.py`, then `room.py 512` |
 | `bake.py`, `light.js`, `light.webp`, `light.json` | Bounced light |
+| `fine.js` | Close-up detail: wood grain, brush marks and weave, within a few metres of the eye |
 | `walk.js`, `viewer.js`, `index.html` | Walking, cameras, blueprint plans and side sections and the page |
 | `materials.py`, `textures/` | Materials. `textures/raw` holds the AI-generated originals; `process.py` turns them into the images used |
 
@@ -66,6 +67,8 @@ blender -b -P to_blend.py -- gabrielle.glb gabrielle.blend
 She is taken to be close to a Liberty ship, so these follow Liberty practice:
 
 - **Boat deck:** open rails all round, with chained gaps at the boats. The drawing shows none.
+- **Mushroom ventilators:** the drawing has two small unnamed circles right in front of the two aft doors on the boat deck, and two larger ones further forward. They are taken for ventilators, and the aft pair stands clear of the doors here.
+- **Wing stairs:** rails on the open side and round each stairwell. The drawing shows none.
 - **Expedition flag:** the 1933 Starkweather-Moore emblem on white. The drawing shows no flag and the book describes none.
 - **Shaft:** level. The drawing has it climbing about six feet from the engine to the screw. The screw is lower, the engine higher, with a raised starting platform.
 - **Lifeboats:** 23 feet, enough for the 25 people each is listed for. Drawn under 15.

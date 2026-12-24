@@ -42,7 +42,10 @@ if (uGlow.w > .5) {
   irradiance = irradiance * day + PI * lamps * max(1. + 2. * dot(gb.xyz, gn), 0.);
   irradiance += vec3(1., .716, .423) * gd.w * uGlowLamp.y * burn * within * mix(1., glowFar, uGlowLamp.z) * (max(dot(gd.xyz, gn), 0.) + (1. - one) * .25);
   irradiance += uGlowSunCol * ga.a * (1. - day) * max(dot(gc, uGlowSun), 0.) * open_;               // sun through the openings that face it, handed round the room
-  iblIrradiance *= day; radiance = radiance * gleam + lamps * max(1. + 2. * dot(gb.xyz, gr), 0.);
+  iblIrradiance *= day; float sleek = 1. - smoothstep(.12, .75, material.roughness), roof = 1. - smoothstep(.1, .6, ga.a);          // under a roof, polished things mirror a room: pale ceiling, dark floor, a door or port, the lamps
+  float gaze = atan(gr.z, gr.x), look = mix(.22, 1.5, smoothstep(-.35, .55, gr.y)) * (.72 + .5 * smoothstep(.25, .6, sin(gaze * 4. + ga_.x * .7) * (1. - abs(gr.y))));
+  float spark = pow(max(dot(gr, normalize(gb.xyz + vec3(1e-4))), 0.), mix(6., 46., sleek)) * mix(.6, 5., sleek); vec3 room = lamps * max(1. + 2. * dot(gb.xyz, gr), 0.);
+  radiance = radiance * gleam * mix(1., look, sleek * roof) + room * mix(1., look, sleek * roof) + lamps * spark * roof;
 }`;
 export async function createLight() {
   const d = await (await fetch('light.json')).json(), pic = await createImageBitmap(await (await fetch('light.webp')).blob(), {colorSpaceConversion: 'none', premultiplyAlpha: 'none'});

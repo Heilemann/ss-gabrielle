@@ -11,10 +11,10 @@ from build import (add, rod, pipe, rail, stairs, ladder, lamp, camera, panel, cr
 rnd = random.Random(1933)
 
 # ---------------------------------------------------------------- small shapes
-def bb(x0, x1, y0, y1, z0, z1): return trimesh.creation.box(bounds=[(min(x0, x1), min(y0, y1), min(z0, z1)), (max(x0, x1), max(y0, y1), max(z0, z1))])
-def lathe(prof, at, axis='z', n=12):
+def bb(x0, x1, y0, y1, z0, z1): return B.block(x0, x1, y0, y1, z0, z1, .16)
+def lathe(prof, at, axis='z', n=12, plain=False):
     """Turned shape: prof = [(radius, distance along the axis)]."""
-    t = np.linspace(0, 2*math.pi, n, endpoint=False); V = np.array([(r*math.cos(a), r*math.sin(a), h) for r, h in prof for a in t]); F = []
+    n = n if plain else B.sides(max(r for r, _ in prof), n); t = np.linspace(0, 2*math.pi, n, endpoint=False); V = np.array([(r*math.cos(a), r*math.sin(a), h) for r, h in prof for a in t]); F = []
     for i in range(len(prof)-1):
         for j in range(n): p, q = n*i+j, n*i+(j+1) % n; F += [(p, q, p+n), (q, q+n, p+n)]
     if axis == 'x': V = V[:, [2, 0, 1]]
@@ -65,12 +65,12 @@ def rope_over(x0, x1, y0, y1, z0, z1, r=.15):
     return trimesh.util.concatenate([rod(a, b, r, 5) for x in (x0, x1) for a, b in (((x, y0, z0), (x, y0-.2, z1)), ((x, y0-.2, z1+.2), (x, y1+.2, z1+.2)), ((x, y1+.2, z1), (x, y1, z0)))])
 def wheel(c, R, axis='y', r=.35, spokes=4):
     q = np.arange(spokes)*math.pi/spokes; e = {'y': ((1, 0, 0), (0, 0, 1)), 'x': ((0, 1, 0), (0, 0, 1)), 'z': ((1, 0, 0), (0, 1, 0))}[axis]; e = np.array(e, float); c = np.array(c, float)
-    return trimesh.util.concatenate([ring(c, R, r, 16, axis=axis, k=5)]+[rod(c-R*(math.cos(a)*e[0]+math.sin(a)*e[1]), c+R*(math.cos(a)*e[0]+math.sin(a)*e[1]), r*.6, 5) for a in q])
+    return trimesh.util.concatenate([ring(c, R, r, 24 if R < 2 else 36, axis=axis, k=8)]+[rod(c-R*(math.cos(a)*e[0]+math.sin(a)*e[1]), c+R*(math.cos(a)*e[0]+math.sin(a)*e[1]), r*.6, 8) for a in q])
 def cage_lamp(layer, x, y, z, n=(0, 0, -1), kind='bulkhead', name='Cage lamps'):
     """Well-glass lamp on a base, pointing along n."""
     n = np.array(n, float); c = np.array((x, y, z), float); g = c+n*1.0; o = np.cross(n, (0, 1, 0) if abs(n[1]) < .9 else (1, 0, 0)); o /= np.linalg.norm(o); q = np.cross(n, o)
-    add(layer, name, 'metal', rod(c-n*.4, c+n*.9, 1.7, 10), *[rod(c+n*.9+1.55*(math.cos(a)*o+math.sin(a)*q), c+n*4.1+.8*(math.cos(a)*o+math.sin(a)*q), .13, 4) for a in np.arange(5)*2*math.pi/5], rod(c+n*4.0, c+n*4.2, .9, 8))
-    m = trimesh.creation.icosphere(0); m.vertices = m.vertices*1.25; m.apply_translation(g+n*1.4); add(layer, name, 'lampglass', m, rod(g, g+n*1.8, 1.1, 6)); lamp(*(c+n*4.6), kind)
+    add(layer, name, 'metal', rod(c-n*.4, c+n*.9, 1.7, 20), *[rod(c+n*.9+1.55*(math.cos(a)*o+math.sin(a)*q), c+n*4.1+.8*(math.cos(a)*o+math.sin(a)*q), .13, 4) for a in np.arange(5)*2*math.pi/5], rod(c+n*4.0, c+n*4.2, .9, 8))
+    m = trimesh.creation.icosphere(2); m.vertices = m.vertices*1.25; m.apply_translation(g+n*1.4); add(layer, name, 'lampglass', m, rod(g, g+n*1.8, 1.1, 14)); lamp(*(c+n*4.6), kind)
 def tread(x0, x1, y0, y1, z, layer, name, holes=(), pitch=2.2):
     """Grating: bars over a dark plate (so it can be walked on), less any holes."""
     from shapely.geometry import box as sb
@@ -373,7 +373,7 @@ for s in (1, -1):
     for x in (600, 672, 712, 760, 850, 905): cage_lamp('main deck', x, y-s*.1, 158 if x < 790 else 157.4, (0, s, 0), 'deck')
     cage_lamp('main deck', 923.8, s*24, 157, (1, 0, 0), 'deck'); cage_lamp('main deck', 590.7, s*36, 158, (-1, 0, 0), 'deck')
     cage_lamp('main deck', 1481.6, s*30, 153, (-1, 0, 0), 'deck') if waterline(1482, 139) > 34 else None
-    for x, q in ((880, 31.9), (815, 31.9)): cage_lamp('boat deck', x, s*q, 180, (0, s, 0), 'deck')
+    for x, q in ((880, 32.6), (815, 32.6)): cage_lamp('boat deck', x, s*q, 180, (0, s, 0), 'deck')
 for x, r, d in ((421.5, 3.95, 1), (583.9, 2.55, -1), (1088.1, 2.55, 1), (1261.8, 3.95, 1), (1261.8, 3.95, -1)): cage_lamp('rigging', x+d*r, 0, 172, (d, 0, 0), 'mast', 'mast lamps')
 # lifebuoys on the rails
 def buoy(c, axis): 

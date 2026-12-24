@@ -32,21 +32,23 @@ export function createStand({scene, gl, meshes, clip, glow}) {
     const o = m.userData.m, below = /hull \/ rudder|stern frame/.test(m.userData.n), k = /propeller/i.test(m.userData.n) && /metal|brass|steel/.test(o.name) && !/shaft|spare|crate/i.test(m.userData.n) ? 'brass' : below ? 'bottom' : o.name;
     if (!kinds.has(k)) { const p = PAINT[k], c = new T.MeshStandardMaterial().copy(o); c.clippingPlanes = clip; c.name = k;
       if (p) { c.map = null; c.bumpMap = null; c.color.setHex(p[0]); c.roughness = p[1]; c.metalness = p[2] ?? 0 } else c.bumpMap = null;
-      if (k === 'hull' || k === 'bottom') { c.bumpMap = strakes; c.bumpScale = .7 } if (k === 'deck') { c.map = pine; c.color.setHex(0xffffff); c.roughness = .6 }
+      if (k === 'hull' || k === 'bottom') { c.bumpMap = strakes; c.bumpScale = .2 } if (k === 'deck') { c.map = pine; c.color.setHex(0xffffff); c.roughness = .6 }
       kinds.set(k, glow ? glow.lit(c) : c) }
     m.userData.clean = kinds.get(k);
   }
 
   // ---- the room. Its light is already worked out, spot by spot; here it is laid on, with the fire kept apart so that it can flicker.
-  const u = {uFireMap: {value: null}, uTop: {value: new T.Vector2()}, uFire: {value: 1}, uUp: {value: 0}, uLift: {value: 1}, uAt: {value: []}, uHue: {value: []}, uT: {value: 0}}, half = new T.Vector3(W / 2, H / 2, D / 2), mid = new T.Vector3(0, FLOOR + H / 2, 0);
+  const u = {uFireMap: {value: null}, uTop: {value: new T.Vector2()}, uFire: {value: 1}, uUp: {value: 0}, uLift: {value: 1}, uAt: {value: []}, uHue: {value: []}, uT: {value: 0}, uLamp: {value: [[112, -38, 17], [172, 300, 28], [-196, 292, 28]].map(l => new T.Vector4(...l, 1))}}, half = new T.Vector3(W / 2, H / 2, D / 2), mid = new T.Vector3(0, FLOOR + H / 2, 0);
   const begin = T.ShaderChunk.lights_fragment_begin, c0 = begin.indexOf('IncidentLight directLight;'), c1 = begin.indexOf('#if defined( RE_IndirectDiffuse )'), bare = begin.slice(0, c0) + 'IncidentLight directLight;\n' + begin.slice(c1).replace(/vec3 irradiance = [^;]+;/, 'vec3 irradiance = vec3(0.);').replace(/irradiance \+= get[^;]+;/g, '');
   const dress = (m, n) => { m.onBeforeCompile = s => { Object.assign(s.uniforms, u);
     s.vertexShader = 'varying vec3 vAt;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvAt = (modelMatrix * vec4(transformed, 1.)).xyz;');
-    s.fragmentShader = `#define N_LIT ${n}\nvarying vec3 vAt; uniform sampler2D uFireMap; uniform vec2 uTop; uniform float uFire, uUp, uLift; uniform vec4 uAt[N_LIT]; uniform vec3 uHue[N_LIT];\n` + s.fragmentShader
+    s.fragmentShader = `#define N_LIT ${n}\nvarying vec3 vAt; uniform sampler2D uFireMap; uniform vec2 uTop; uniform float uFire, uUp, uLift; uniform vec4 uAt[N_LIT], uLamp[3]; uniform vec3 uHue[N_LIT];\n` + s.fragmentShader
       .replace('#include <clipping_planes_fragment>', /* glsl */`{ // Whatever stands between the eye and the model along the walls, or right before the eye, melts away.
         float g = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); vec3 s_ = sign(cameraPosition), a_ = vAt * s_, c_ = cameraPosition * s_; float k_ = 1.;
         if (c_.x > ${W / 2 - 110}. && a_.x > ${W / 2 - 95}. && a_.x > c_.x - 14.) k_ = 0.; if (c_.z > ${D / 2 - 110}. && a_.z > ${D / 2 - 95}. && a_.z > c_.z - 14.) k_ = 0.; if (vAt.y > ${FLOOR + 4}. && (c_.z > 235. && a_.z > min(c_.z - 70., 300.) || c_.x > 300. && a_.x > min(c_.x - 60., 380.))) k_ = 0.; if (vAt.y > ${FLOOR + H - 30}. && cameraPosition.y > ${FLOOR + H - 60}.) k_ = 0.;
-        vec2 f_ = vAt.xz - cameraPosition.xz; float t_ = dot(f_, -normalize(cameraPosition.xz + 1e-4)); k_ = min(k_, max(smoothstep(25., 75., distance(vAt, cameraPosition)), step(length(cameraPosition.xz) - 95., t_)));
+        vec2 f_ = vAt.xz - cameraPosition.xz; float t_ = dot(f_, -normalize(cameraPosition.xz + 1e-4)); float d_ = distance(vAt, cameraPosition); if (abs(vAt.x) < 146. && abs(vAt.z) < 65.) { if (vAt.y > -17.9 && (abs(vAt.x) > 66. || abs(vAt.z) > 17.)) k_ = min(k_, smoothstep(14., 34., d_)); }
+        else k_ = min(k_, max(smoothstep(25., 75., d_), step(length(cameraPosition.xz) - 95., t_)));
+        if (vAt.y > ${FLOOR + 1.5} && (vAt.y > -17.95 || abs(vAt.z) > 200.)) for (int i = 0; i < 3; i++) if (distance(vAt.xz, uLamp[i].xy) < uLamp[i].z) k_ = min(k_, uLamp[i].w);
         ${m.userData.hang ? 'k_ = min(k_, uLift);' : ''} if (k_ <= g) discard; }
         #include <clipping_planes_fragment>`)
       .replace('#include <lights_fragment_begin>', bare)
@@ -54,7 +56,7 @@ export function createStand({scene, gl, meshes, clip, glow}) {
         vec3 baked = texture2D(lightMap, vLightMapUv).rgb * uTop.x * lightMapIntensity, blaze = texture2D(uFireMap, vLightMapUv).rgb * uTop.y * uFire * lightMapIntensity, wn = inverseTransformDirection(normal, viewMatrix), wg = inverseTransformDirection(nonPerturbedNormal, viewMatrix), gloss = vec3(0.); vec2 up_ = vec2(1e-3), dn_ = up_;
         float lum = dot(baked + blaze, vec3(.3, .55, .15));
         for (int i = 0; i < N_LIT; i++) { vec3 L = uAt[i].xyz - vAt; float d2 = dot(L, L), e = uAt[i].w / (d2 + 40.); L *= inversesqrt(d2); if (i == N_LIT - 1) e *= uFire; float nl = max(dot(wn, L), 0.), ng = max(dot(wg, L), 0.); up_ += e * vec2(nl * .8 + .2); dn_ += e * vec2(ng * .8 + .2);
-          gloss += uHue[i] * e * nl * smoothstep(.25, .9, lum / (e * ng + .02)) * BRDF_GGX((viewMatrix * vec4(L, 0.)).xyz, geometryViewDir, normal, material); }
+          gloss += uHue[i] * e * nl * smoothstep(0., .2, ng) * smoothstep(.25, .9, lum / (e * ng + .02)) * BRDF_GGX((viewMatrix * vec4(L, 0.)).xyz, geometryViewDir, normal, material); }
         irradiance += (baked + blaze) * clamp(up_.x / dn_.x, .45, 1.6); reflectedLight.directSpecular += min(gloss, vec3(2.4)) * .45;
         #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
         { vec3 R = inverseTransformDirection(normalize(mix(reflect(-geometryViewDir, normal), normal, material.roughness * material.roughness)), viewMatrix); vec3 q_ = (sign(R) * vec3(${half.x}., ${half.y}., ${half.z}.) - (vAt - vec3(0., ${mid.y}., 0.))) / (abs(R) + 1e-5) * sign(R); float t_ = max(min(q_.x, min(q_.y, q_.z)), 0.);
@@ -82,8 +84,11 @@ export function createStand({scene, gl, meshes, clip, glow}) {
 
   // ---- light on the ship herself: the two green shades over the table, dusk from the windows, the fire at her stern
   const day = new T.DirectionalLight(0xffd3a2, 3.4); day.position.set(38, 170, 92); day.castShadow = true; day.shadow.mapSize.set(4096, 4096); day.shadow.bias = -.0008; day.shadow.normalBias = .1; day.shadow.radius = 4; Object.assign(day.shadow.camera, {left: -100, right: 100, top: 60, bottom: -60, near: 20, far: 380});
-  const dusk = new T.DirectionalLight(0x86a8e0, .8); dusk.position.set(-60, 60, -200); const far_ = new T.DirectionalLight(0xffb878, .9); far_.position.set(-90, 130, -70); const fire = new T.PointLight(0xff8a3c, 0, 0, 2); fire.position.set(-440, -50, 0); const FIRE = 170000;
+  const dusk = new T.DirectionalLight(0x86a8e0, 1.1); dusk.position.set(-60, 60, -200); const far_ = new T.DirectionalLight(0xffb878, .9); far_.position.set(-90, 130, -70); const fire = new T.PointLight(0xff8a3c, 0, 0, 2); fire.position.set(-440, -50, 0); const FIRE = 170000;
   room.add(day, day.target, dusk, far_, fire); const was = {};
+  // Does this lamp stand between the eye and the ship? A few points of it are looked through, to see whether she is behind.
+  const box_ = new T.Box3(new T.Vector3(-70, -18, -13), new T.Vector3(70, 32, 13)), look = new T.Ray(), pt = new T.Vector3(), out_ = new T.Vector3(), sideways = new T.Vector3();
+  const blocks = (l, low, high, eye) => { sideways.set(eye.z - l.y, 0, l.x - eye.x).normalize(); if (Math.hypot(eye.x - l.x, eye.z - l.y) < l.z + 22) return true; for (const y of [low, (low + high) / 2, high]) for (const s of [-1, 0, 1]) { pt.set(l.x, y, l.y).addScaledVector(sideways, s * l.z); look.origin.copy(pt); look.direction.copy(pt).sub(eye).normalize(); if (look.intersectBox(box_, out_)) return true } return false };
   const capture = () => { const hid = scene.children.filter(o => o !== room && o.visible), g = new T.PMREMGenerator(gl), up = u.uUp.value; hid.forEach(o => { o.visible = false }); hung.forEach(o => { o.visible = false }); u.uUp.value = 1; scene.environment = null; env = g.fromScene(scene, 0, 1, 1500, {position: new T.Vector3(0, 30, 0)}).texture; g.dispose(); hid.forEach(o => { o.visible = true }); hung.forEach(o => { o.visible = true }); u.uUp.value = up };
   prepare().then(furnish).catch(e => console.error('room', e));
 
@@ -114,7 +119,7 @@ export function createStand({scene, gl, meshes, clip, glow}) {
     stir(dt, t, cam, calm) {
       if (!ready) return false; if (!env) { capture(); scene.environment = env }
       begun += dt; u.uUp.value = calm ? 1 : T.MathUtils.smoothstep(begun, 0, 1.1); if (!calm) u.uT.value = t; const s = t * 1.7, f = calm ? 1 : 1 + .10 * Math.sin(s * 3.1) * Math.sin(s * 1.3 + 1) + .07 * Math.sin(s * 7.7 + 2 * Math.sin(s * .9)) + .05 * Math.sin(s * 13.1); u.uFire.value = f; fire.intensity = FIRE * f; for (const m of embers) m.emissiveIntensity = 5 * (.6 + .4 * f * f);
-      const p = cam.position, up = p.y > 78 || cam.aspect < 1 && Math.hypot(p.x, p.z) > 200 && p.y > 60 ? 0 : 1; u.uLift.value += (up - u.uLift.value) * (calm ? 1 : Math.min(1, dt * 4)); hung.forEach(o => { o.visible = u.uLift.value > .02 }); return !calm || begun < .3;
+      const p = cam.position, up = p.y > 78 || cam.aspect < 1 && Math.hypot(p.x, p.z) > 200 && p.y > 60 ? 0 : 1; u.uLift.value += (up - u.uLift.value) * (calm ? 1 : Math.min(1, dt * 4)); hung.forEach(o => { o.visible = u.uLift.value > .02 }); u.uLamp.value.forEach((l, i) => { const w = blocks(l, i ? 40 : -6, i ? 74 : 28, p) ? 0 : 1; l.w += (w - l.w) * (calm ? 1 : Math.min(1, dt * 5)) }); return !calm || begun < .3;
     },
     render(cam, focus) {
       gl.getDrawingBufferSize(px); if (rt.width !== px.x || rt.height !== px.y) { rt.setSize(px.x, px.y); small.forEach(q => q.setSize(Math.ceil(px.x / 5), Math.ceil(px.y / 5))) }

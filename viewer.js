@@ -159,7 +159,7 @@ function leaveSpot() { if (!spot) return; spot = null; orbit.enabled = true; con
 function stand(c) {
   const d = V3(c.target).sub(V3(c.eye)).normalize(); spot = {eye: V3(c.eye), yaw: Math.atan2(-d.x, -d.z), pitch: Math.asin(d.y), fov: c.fov}; orbit.enabled = false; cam.fov = c.fov; size();
 }
-const deep = c => c.group === 'Outside' && !!c.eye && c.eye[1] < 6;           // rudder and propeller
+const deep = c => (c.group === 'Outside' || !!c.orbit) && !!c.eye && c.eye[1] < 6;           // rudder and propeller, and the cutaway of the shaft
 function take(i, now) {
   const c = nav.cameras[i]; if (!c) return; $('spot').value = i; fly = null; roofed = null; const was = !spot && !walker?.active, out = !!(c.view || c.group === 'Outside' || c.orbit), go = () => {
     if (!was && !out && !now) blend(600);
@@ -339,7 +339,7 @@ async function start(saved) {
   goto('Quarter', true);
   const mod = n => import(`./${n}.js`).catch(e => (console.error(n, e), null));
   try {
-    const [res, lab, nv, S, W, K, D, A, G, B] = await Promise.all([fetch(MODEL), fetch('labels.json').then(r => r.json()), fetch('nav.json').then(r => r.json()), mod('sea'), mod('wires'), mod('walk'), mod('drive'), mod('sound'), import('./light.js').then(q => q.createLight()).catch(e => (console.error('light', e), null)), mod('stand')]); if (!res.ok) throw new Error(res.status);
+    const [res, lab, nv, S, W, K, D, A, G, B, F] = await Promise.all([fetch(MODEL), fetch('labels.json').then(r => r.json()), fetch('nav.json').then(r => r.json()), mod('sea'), mod('wires'), mod('walk'), mod('drive'), mod('sound'), import('./light.js').then(q => q.createLight()).catch(e => (console.error('light', e), null)), mod('stand'), mod('fine')]); if (!res.ok) throw new Error(res.status);
     const rd = (/\.gz$/.test(MODEL) ? res.body.pipeThrough(new DecompressionStream('gzip')) : res.body).getReader(), parts = []; let got = 0; for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length; $('load').textContent = `Loading the ship, ${(got / 1e6).toFixed(1)} MB` }
     const g = await new GLTFLoader().parseAsync(await new Blob(parts).arrayBuffer(), ''); nav = nv; swings(nv.swings || []); drawn = new Set(nv.drawn);
     g.scene.traverse(o => {
@@ -359,7 +359,7 @@ async function start(saved) {
     $('plan').append(...PLANS.map((q, i) => { const o = document.createElement('optgroup'), seen = new Set(); o.label = q[1]; o.append(new Option(q[1], i + '/'));
       for (const l of labels.filter(l => l.k === q[0] && !SKIP.test(l.n)).sort((a, b) => a.n.localeCompare(b.n, 'en', {numeric: true}))) if (!seen.has(l.n)) { seen.add(l.n); o.append(new Option(HOLDS[l.n] ? `${l.n}, ${HOLDS[l.n]}` : l.n, `${i}/${labels.indexOf(l)}`)) } return o }));
     if (S) { sea = S.createSea({scene, ship, renderer: gl, camera: cam, nav}); for (const m of meshes) sea.frost?.(m.userData.m); $('weather').append(...sea.WEATHERS.map(w => new Option(w, w))) }
-    glow = G; Stand = B; if (glow) { for (const m of meshes) glow.lit(m.userData.m); nav.lamps.push(...glow.hang(ship)) }
+    glow = G; Stand = B; if (F) for (const m of meshes) F.fine(m.userData.m); if (glow) { for (const m of meshes) glow.lit(m.userData.m); nav.lamps.push(...glow.hang(ship)) }
     if (D) drive = D.createDrive({meshes, nav});
     if (W) { wires = W.createWires({ship, nav}); for (const m of wires.materials) { m.clippingPlanes = clip; const f = m.onBeforeCompile, k = m.customProgramCacheKey(); m.onBeforeCompile = (s, r) => { f.call(m, s, r); s.uniforms.uBlue = uBlue; s.fragmentShader = 'uniform float uBlue;\n' + s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.80, .85, .97), uBlue);') }; m.customProgramCacheKey = () => k + '|blue'; sea?.airy(m) } }
     if (K) { walker = K.createWalker({camera: cam, dom: canvas, ship, meshes: meshes.filter(m => !/, lowered/.test(m.userData.n)), nav, ui: {labels: labels.map(l => ({name: l.n, layer: l.k, p: l.p})), root: stage}}); walker.onexit = walked; (window.requestIdleCallback || setTimeout)(() => walker.prepare()) } else $('walk').hidden = true;

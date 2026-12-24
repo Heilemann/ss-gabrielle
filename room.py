@@ -13,11 +13,11 @@ STUFF = {
  'velvet': ('velvet', (1, 1, 1), .85, 0, .8, {}, 1), 'silk': ('silk', (.42, .36, .27), .9, 0, .4, dict(glow=(1.0, .56, .22), much=1.7), 1), 'marble': ('marble', (1, 1, 1), .16, 0, 0, {}, 0), 'brick': ('brick', (.7, .66, .62), .95, 0, 1.2, {}, 0),
  'spines': ('spines', (1, 1, 1), .52, 0, .8, {}, 0), 'paper': (None, (.46, .40, .28), .95, 0, 0, {}, 0), 'page': ('page', (.55, .53, .48), .95, 0, 0, {}, 1), 'brass': (None, (.80, .56, .24), .24, 1, 0, {}, 0), 'darkbrass': (None, (.42, .29, .13), .38, 1, 0, {}, 0),
  'iron': (None, (.035, .034, .036), .5, .3, 0, {}, 0), 'soot': (None, (.02, .017, .015), 1, 0, 0, {}, 0), 'log': (None, (.10, .055, .03), 1, 0, 0, {}, 0), 'ember': (None, (.05, .02, .01), 1, 0, 0, dict(glow=(1., .22, .03), much=5, fire=1), 0),
- 'greenglass': (None, (.02, .20, .10), .12, 0, 0, dict(glow=(.02, .30, .12), much=.55), 1), 'opal': (None, (.10, .09, .07), .4, 0, 0, dict(glow=(1, .66, .32), much=2), 1), 'bulb': (None, (1, .8, .5), 1, 0, 0, dict(glow=(1., .62, .28), much=8), 0),
+ 'greenglass': (None, (.02, .20, .10), .12, 0, 0, dict(glow=(.02, .30, .12), much=.55), 1), 'opal': (None, (.03, .027, .02), .4, 0, 0, dict(glow=(1, .62, .28), much=1.3), 1), 'bulb': (None, (0, 0, 0), 1, 0, 0, dict(glow=(1., .62, .28), much=6), 0),
  'white': (None, (.56, .52, .43), .5, 0, 0, {}, 0), 'china': (None, (.42, .40, .35), .16, 0, 0, {}, 0), 'black': (None, (.012, .012, .014), .3, 0, 0, {}, 0), 'leaf': (None, (.035, .10, .03), .5, 0, 0, {}, 1), 'soil': (None, (.03, .02, .012), 1, 0, 0, {}, 0),
  'view': ('harbour', (1, 1, 1), 1, 0, 0, dict(glow=(1, 1, 1), much=1.25, picture=1), 0), 'plate': ('plate', (1, 1, 1), .3, .35, 0, {}, 0), 'clock': ('clock', (.95, .92, .85), .4, 0, 0, {}, 0), 'globe': ('globe', (1, .95, .85), .35, 0, 0, {}, 0), 'cover': (None, (.10, .045, .03), .5, 0, 0, {}, 0), 'coverg': (None, (.035, .07, .05), .5, 0, 0, {}, 0), 'coverb': (None, (.03, .045, .085), .5, 0, 0, {}, 0),
  'whisky': (None, (.30, .11, .02), .05, 0, 0, dict(glow=(.35, .13, .02), much=.12), 0), 'crystal': (None, (.35, .38, .38), .05, .2, 0, {}, 0), 'mirror': (None, (.5, .5, .5), .03, 1, 0, {}, 0),
- 'hang_brass': (None, (.80, .56, .24), .24, 1, 0, {}, 0), 'hang_green': (None, (.02, .20, .10), .12, 0, 0, dict(glow=(.02, .30, .12), much=.35), 0), 'hang_opal': (None, (.10, .09, .07), .4, 0, 0, dict(glow=(1, .62, .27), much=1.7), 0), 'hang_bulb': (None, (1, .8, .5), 1, 0, 0, dict(glow=(1., .62, .28), much=8), 0),
+ 'hang_brass': (None, (.80, .56, .24), .24, 1, 0, {}, 0), 'hang_green': (None, (.02, .20, .10), .12, 0, 0, dict(glow=(.02, .30, .12), much=.35), 0), 'hang_opal': (None, (.03, .027, .02), .4, 0, 0, dict(glow=(1, .62, .27), much=1.4), 0), 'hang_bulb': (None, (0, 0, 0), 1, 0, 0, dict(glow=(1., .62, .28), much=6), 0),
  'pic_chart': (None, (.42, .37, .27), .4, 0, 0, dict(own='chart'), 0), 'pic_ship': (None, (.35, .33, .3), .4, 0, 0, dict(own='papers', cell=(0, .5, .5, .5)), 0), 'pic_plan': ('drawing', (1, 1, 1), .4, 0, 0, {}, 0)}
 SOLO = {}                                                      # patches kept by themselves in the light map: name -> index
 parts = {k: dict(P=[], N=[], U=[], L=[], K=[], I=[], n=0) for k in STUFF}; patches = []; frame = [(np.eye(3), np.zeros(3))]; DENS = [.45]
@@ -195,7 +195,7 @@ def light(p, k, r, which=1): R, t = frame[-1]; LIGHTS.append((*(R @ np.array(p, 
 
 def shade(r0, r1, h, y, mat='silk'): lathe(mat, [(r1, y), (r1 - .15, y + .1), (r0, y + h)], smooth=0, seg=36, dens=.6); [lathe('darkbrass', [(r - .1, q - .3), (r + .25, q), (r - .1, q + .3)], smooth=0, seg=36) for r, q in ((r1, y), (r0, y + h))]
 def floorlamp(k=1.):
-    lathe('darkbrass', [(0, 0), (15, 0), (15, 1.5), (13, 2.6), (5, 4), (2.4, 7), (1.6, 12), (2.6, 15), (1.5, 18), (1.2, 60), (2.2, 63), (1.2, 66), (1.1, 138), (2.4, 141), (1.2, 144), (1, 150), (0, 150)], seg=20); ball('bulb', 3, 0, 153, 0, 12); shade(14, 25, 27, 140); light((0, 153, 0), 52 * k, 2.6)
+    lathe('darkbrass', [(0, 0), (15, 0), (15, 1.5), (13, 2.6), (5, 4), (2.4, 7), (1.6, 12), (2.6, 15), (1.5, 18), (1.2, 60), (2.2, 63), (1.2, 66), (1.1, 138), (2.4, 141), (1.2, 144), (1, 150), (0, 150)], seg=20); ball('bulb', 3, 0, 153, 0, 24); shade(14, 25, 27, 140); light((0, 153, 0), 52 * k, 2.6)
 def sconce(k=1.):
     k *= 1.9
     lathe('brass', [(0, 0), (5, .2), (5.4, 1), (3, 2), (0, 2.6)], seg=20) if 0 else None
@@ -229,7 +229,7 @@ def plinth():
 def clutter():
     y = TABLE
     with fine(1.6):
-        with at(112, y, -40): lathe('brass', [(0, 0), (9.5, 0), (9.5, 1), (8.6, 1.8), (4, 2.8), (1.6, 4.6), (1, 8), (1.5, 11), (1, 14), (.9, 30), (1.8, 32), (1, 34), (.9, 42), (1.6, 43.4), (0, 44.5)], seg=30); ball('bulb', 2.4, 0, 34, 4, 12); light((0, 34, 4), 13, 1.8)
+        with at(112, y, -40): lathe('brass', [(0, 0), (9.5, 0), (9.5, 1), (8.6, 1.8), (4, 2.8), (1.6, 4.6), (1, 8), (1.5, 11), (1, 14), (.9, 30), (1.8, 32), (1, 34), (.9, 42), (1.6, 43.4), (0, 44.5)], seg=30); ball('bulb', 2.4, 0, 34, 4, 28); light((0, 34, 4), 13, 1.8)
         with at(112, y + 40, -36, 0):                                       # the banker's shade: a long hood of green glass, white within
             t = np.linspace(-1.35, 1.35, 15); X = np.linspace(-13, 13, 9); P = np.array([[[x, 7 * np.cos(q) * (1 - .10 * (x / 13) ** 4) - 6, 9 * np.sin(q)] for q in t] for x in X]); grid('greenglass', P, flip=True); grid('opal', P - [0, .35, 0], flip=False); [ball('brass', 1, s * 13, 0, 0, 8) for s in (-1, 1)]; tube('brass', [(0, 2, -4), (0, 1.6, 0)], .8, 8, curve=0)
         with at(100, y + .12, 38, -.2): grid('pic_chart', [[[-32 + i * 4, .9 * max(0, abs(i / 8 - 1) - .8) ** 2 * 120, 22 - j * 22] for j in range(3)] for i in range(17)], [[(i / 16, 1 - j / 2) for j in range(3)] for i in range(17)])
@@ -371,7 +371,7 @@ def pendant():
     top = FLOOR + H; tube('hang_brass', [(-62, 134, 0), (62, 134, 0)], 1, 10, curve=0); [ball('hang_brass', 2.4, s * 66, 134, 0, 14) for s in (-1, 1)]
     for s in (-1, 1): tube('hang_brass', [(s * 34, 134, 0), (s * 34, top, 0)], .6, 8, curve=0); lathe('hang_brass', [(6, top - 1), (5, top - 3), (0, top - 4)], s * 34, 0, 0, seg=20)
     for x, y, z in PEND:
-        with at(x, y, z): lathe('hang_green', [(21, -4), (20.6, -3), (15, 4), (7, 10), (4, 12)], seg=40, dens=.5); c = parts['hang_opal']; lathe('hang_opal', [(3.6, 11.4), (6.6, 9.6), (14.6, 3.6), (20.6, -3.8)], seg=40, dens=.5); lathe('hang_brass', [(4.4, 11), (4.6, 13), (3, 15), (1.6, 17), (1.6, 22), (0, 22)], seg=22); lathe('hang_brass', [(20.8, -4.4), (21.4, -4), (20.8, -3.4)], seg=40, smooth=0); ball('hang_bulb', 3, 0, 1, 0, 14); light((0, 1, 0), 58, 2.2)
+        with at(x, y, z): lathe('hang_green', [(21, -4), (20.6, -3), (15, 4), (7, 10), (4, 12)], seg=40, dens=.5); c = parts['hang_opal']; lathe('hang_opal', [(3.6, 11.4), (6.6, 9.6), (14.6, 3.6), (20.6, -3.8)], seg=40, dens=.5); lathe('hang_brass', [(4.4, 11), (4.6, 13), (3, 15), (1.6, 17), (1.6, 22), (0, 22)], seg=22); lathe('hang_brass', [(20.8, -4.4), (21.4, -4), (20.8, -3.4)], seg=40, smooth=0); ball('hang_bulb', 3, 0, 1, 0, 28); light((0, 1, 0), 58, 2.2)
 
 def build():
     hx, hz = W / 2, D / 2

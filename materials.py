@@ -15,8 +15,8 @@ MAT = {
  'buff':     ('steel_grey',   1.5, (.86, .70, .45),     0, .6),     # masts, ventilators, derricks
  'redlead':  ('steel_grey',   1.5, (.62, .20, .14),     0, .65),    # ventilator mouths, machinery guards, buckets
  'metal':    ('steel_grey',   1.0, (.27, .28, .30),        .5, .5),    # bare or black iron
- 'brass':    (None,           1, (.72, .56, .27),        .85, .32),
- 'copper':   (None,           1, (.66, .38, .25),        .8, .35),
+ 'brass':    (None,           1, (.86, .68, .34),        .9, .27),
+ 'copper':   (None,           1, (.80, .46, .30),        .9, .3),
  'glass':    (None,           1, (.12, .17, .20),        .1, .12),
  'lampglass':(None,           1, (1, .86, .58),          0, .4),     # glows (emissive in the viewer)
  'white_china':(None,         1, (.93, .92, .88),        0, .25),

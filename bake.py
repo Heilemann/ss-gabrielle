@@ -19,7 +19,7 @@ def load():
         a = d['accessors'][i]; v = d['bufferViews'][a['bufferView']]; t = {5126: '<f4', 5123: '<u2', 5125: '<u4'}[a['componentType']]; w = {'VEC3': 3, 'SCALAR': 1}[a['type']]
         return np.frombuffer(b, t, a['count'] * w, v['byteOffset']).reshape(-1, w)
     mean = []
-    for im in d['images']: v = d['bufferViews'][im['bufferView']]; p = np.asarray(Image.open(io.BytesIO(b[v['byteOffset']:v['byteOffset'] + v['byteLength']])).convert('RGB').resize((64, 64), Image.BOX)) / 255; mean.append((p ** 2.2).mean((0, 1)))
+    for im in d['images']: p = np.asarray(Image.open(f"{HERE}/{im['uri']}").convert('RGB').resize((64, 64), Image.BOX)) / 255; mean.append((p ** 2.2).mean((0, 1)))
     P, C = [], []
     for nd in d['nodes']:
         q = d['meshes'][nd['mesh']]['primitives'][0]; m = d['materials'][q['material']]
