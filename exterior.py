@@ -58,8 +58,8 @@ for z in (212, 238.5, 257.5, 271.5): add('stack', 'funnel hoops', 'stack', prism
 add('stack', 'steam pipe', 'copper', rod((815.2, 0, 186), (815.2, 0, 266), .9, 10)); add('stack', 'whistle', 'brass', rod((815.2, 0, 262), (812.6, 0, 262), .5, 8), rod((812.6, 0, 261), (812.6, 0, 267), 1.0, 12))
 
 # ---- ladders the drawing leaves out
-add('bridge deck', 'flying bridge ladder', 'white', ladder(860.2, -8, 185.2, 209.2, (1, 0), off=(866, -8, 209.2)), *[rod((860.9, -8+d, 209.2), (860.9, -8+d, 221), .3, 6) for d in (3.4, -3.4)])
-add('main deck', 'aftcastle ladder', 'white', ladder(258.3, -35.5, 139, 158.6, (-1, 0), off=(251, -35.5, 158.6)), *[rod((257.3, -35.5+d, 158.6), (257.3, -35.5+d, 166.6), .3, 6) for d in (3.4, -3.4)])
+add('bridge deck', 'flying bridge ladder', 'metal', ladder(860.2, -8, 185.2, 209.2, (1, 0), off=(866, -8, 209.2)), *[rod((860.9, -8+d, 209.2), (860.9, -8+d, 221), .3, 6) for d in (3.4, -3.4)])
+add('main deck', 'aftcastle ladder', 'metal', ladder(258.3, -35.5, 139, 158.6, (-1, 0), off=(251, -35.5, 158.6)), *[rod((257.3, -35.5+d, 158.6), (257.3, -35.5+d, 166.6), .3, 6) for d in (3.4, -3.4)])
 add('rigging', "crow's nest ladder", 'steel', ladder(1266.4, 0, 139, 231, (-1, 0), w=4, off=(1273, 0, 231)))
 
 # ---- where to look from

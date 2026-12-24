@@ -166,9 +166,9 @@ export function frost(material, kit) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform mat4 uShipInv; uniform vec4 uSettle; uniform vec2 uFrom; uniform sampler2D uOpen, uTex; varying vec3 vAboard;' + (rust ? NOISE : '') + (plates ? PLATES(plates) : ''))
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         ${rust ? `{
-          vec3 up = normalize(mat3(uShipInv) * inverseTransformDirection(nonPerturbedNormal, viewMatrix)), a = vAboard; float along = abs(up.z) > abs(up.x) ? a.x : a.z + 40.;
+          vec3 up = normalize(mat3(uShipInv) * inverseTransformDirection(nonPerturbedNormal, viewMatrix)), a = vAboard; bool side_ = abs(up.z) > abs(up.x) + .02; float along = side_ ? a.x : a.z + 40.;      // the margins keep a wall that faces dead ahead from changing its mind as she rolls
           vec2 q = a.xz + up.xz * .5; float out_ = smoothstep(-.5, .1, a.y - textureLod(uOpen, vec2(q.x / ${(2 * RX).toFixed(1)} + .5, .5 - q.y / ${(2 * RZ).toFixed(1)}), 0.).r);
-          vec2 p = vec2(along + (up.z < 0. ? 311. : 0.) + (abs(up.z) > abs(up.x) ? 0. : 170.), a.y + a.z * abs(up.y) * 1.3); float px = fwidth(along) + fwidth(a.y), far_ = smoothstep(.08, .5, px);
+          vec2 p = vec2(along + (up.z < -.02 ? 311. : 0.) + (side_ ? 0. : 170.), a.y + a.z * abs(up.y) * 1.3); float px = fwidth(along) + fwidth(a.y), far_ = smoothstep(.08, .5, px);
           float area = vn(p * vec2(.052, .10)) * .6 + vn(p * vec2(.19, .23) + 9.) * .4, lean = vn(p * vec2(.6, .3));
           float run = vn(vec2(p.x * 1.15 + lean * .3, p.y * .10 + lean)) * .5 + vn(vec2(p.x * 3.7, p.y * .27 + lean * 2.)) * .5, spot = vn(p * .83) * .36 + vn(p * 2.6 + 5.) * .32 + mix(vn(p * 8.3) * .6 + vn(p * 21.) * .4, .5, far_) * .32;
           float flat_ = abs(up.y), r = smoothstep(.76, 1.06, run + (area - .5) * .9) * (1. - smoothstep(.5, .8, flat_)) * .62 + smoothstep(.71, .86, spot + (area - .5) * .5) * .8;

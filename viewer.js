@@ -77,12 +77,14 @@ function swings(list) {
 }
 const paper = new T.MeshLambertMaterial({color: 0x2f4bab, side: T.DoubleSide, clippingPlanes: clip, polygonOffset: true, polygonOffsetFactor: .6, polygonOffsetUnits: 1});
 
-const meshes = []; let nav = {cameras: [], lamps: [], drawn: []}, labels = [], drawn = new Set(), picked = null, dirty = true, fly = null, sea = null, wires = null, walker = null, drive = null, sound = null, glow = null;
+const meshes = []; let nav = {cameras: [], lamps: [], drawn: []}, labels = [], drawn = new Set(), picked = null, dirty = true, fly = null, sea = null, wires = null, walker = null, drive = null, sound = null, glow = null, stood = null, Stand = null;
+let focus = 0;                                                         // how far off the model is sharpest
 let spot = null;                                                       // standing at a camera aboard: {eye, yaw, pitch}
 let inside = 0, roofed = false, shadowKey = '';
 const draw = () => { dirty = true }; orbit.addEventListener('change', draw);
 const level = () => LEVELS.find(l => l[0] === (plan ? plan.side ? 'whole' : plan.deck[0] : $('deck').value));
 const lines = () => plan ? !plan.color : $('drawing').checked, wet = () => sea && $('atsea').checked && !lines() && !dry && !plan;
+const model = () => Stand && !$('atsea').checked && !lines() && !plan;    // on her stand, in the boardroom
 let plan = null;                                                       // the overhead plan on show: {deck, room, back}
 let dry = false;                                                       // a view of the hull below the waterline: the sea is lifted away for it
 
@@ -94,30 +96,34 @@ function square(g, n) {
 }
 const outline = m => { if (m.userData.e) return; m.userData.e = new T.LineSegments(square(new T.EdgesGeometry(m.geometry, m.userData.drawn ? 28 : 40), m.userData.n), SLIM.test(m.userData.n) ? light : m.userData.drawn ? ink : faint); m.userData.e.visible = false; m.add(m.userData.e);
   const r = m.userData.r = new T.Mesh(m.geometry, rims[m.userData.drawn && !SLIM.test(m.userData.n) ? 0 : 1]); r.visible = false; m.add(r) };
+const shoot = () => model() && stood && !spot && !walker?.active ? stood.render(cam, focus) : gl.render(scene, cam);
 /** Hold the picture as it is, and let it melt into the next one. Call it just before a change. */
 function blend(ms = 750) {
   if (calm || !meshes.length || !$('load').hidden) return; const o = $('was'); if (o.width !== canvas.width || o.height !== canvas.height) { o.width = canvas.width; o.height = canvas.height }
-  gl.render(scene, cam); o.getContext('2d').drawImage(canvas, 0, 0); o.getAnimations().forEach(a => a.cancel()); o.animate([{opacity: 1}, {opacity: 0}], {duration: ms, easing: 'cubic-bezier(.45,0,.3,1)'});
+  shoot(); o.getContext('2d').drawImage(canvas, 0, 0); o.getAnimations().forEach(a => a.cancel()); o.animate([{opacity: 1}, {opacity: 0}], {duration: ms, easing: 'cubic-bezier(.45,0,.3,1)'});
   $('labels').animate([{opacity: 0}, {opacity: 0, offset: .35}, {opacity: 1}], {duration: ms * 1.3, easing: 'ease-out'});
 }
 function apply() {
+  if (model() && !stood && meshes.length) stood = Stand.createStand({scene, gl, meshes, clip, glow});
   const hid = above.slice(0, level()[2]).flat(), ln = lines(); if (plan && !plan.side) hid.push('rigging'); if (plan?.side && plan.slice < -1) hid.push('rigging', 'stack');      /* cut to port of them, only scraps would be left */ cutT.constant = plan && !plan.side ? plan.deck[2] : 99; cutT.normal.set(0, -1, 0);
   if (plan?.side && plan.whole === SIDES[1] && !plan.room && !plan.at) { const n = Math.hypot(.22, 1); cutT.normal.set(0, -.22 / n, -1 / n); cutT.constant = (3.2 + .22 * 12) / n }      // the house is narrower the higher it goes, so the slice leans in with it
   cutS.constant = plan?.side ? plan.slice : plan || $('cutSide').value === '0' ? 99 : 7.6 - 15 * $('cutSide').value / 100; cutB.constant = plan || $('cutBow').value === '0' ? 99 : 67 - 133 * $('cutBow').value / 100;
-  const away = $('atsea').checked && !ln ? /, lowered/ : /, stowed/;                 // the side ladder is hoisted in for sea
+  const away = ($('atsea').checked || model()) && !ln ? /, lowered/ : /, stowed/;                 // the side ladder is hoisted in for sea
   const blue = plan && ln, near = plan && (plan.room || plan.at || plan.part != null || plan.deck[5] && !plan.side); floats.visible = !!(blue && plan.side); document.body.classList.toggle('ink', !!blue); sweeps.forEach(q => { q.visible = !!(near && blue && !plan.side && q.userData.k === plan.deck[0]) });
   for (const m of meshes) {
     const n = m.userData.n; m.visible = !hid.some(h => n.startsWith(h)) && !(ln && !m.userData.drawn && !near) && !away.test(n) && !(blue && (plan.side ? plan.slice > 90 && INBOARD.test(n) : OVERHEAD.test(n)));
     if (ln && m.visible) outline(m);
     if (m.userData.e) { m.userData.e.visible = ln; m.userData.r.visible = !!blue }
-    m.material = blue ? !plan.side && !plan.side && /walls|bulkheads/.test(n) ? cut : flat : ln ? paper : m.userData.m;
+    m.material = blue ? !plan.side && !plan.side && /walls|bulkheads/.test(n) ? cut : flat : ln ? paper : model() ? m.userData.clean : m.userData.m;
   }
   gl.toneMapping = ln ? T.NoToneMapping : T.ACESFilmicToneMapping; paper.needsUpdate = true;
   if (wires) { wires.setVisible(!ln || !!plan?.side && plan.slice > -1); wires.setHidden(hid); uBlue.value = blue ? 1 : 0; wires.materials[1].visible = !blue; } gl.shadowMap.enabled = !ln; ground();
   const k = level()[0]; for (const l of labels) l.on = (plan?.side ? !SKIP.test(l.n) && (near || plan.slice > 90 || MAIN.test(l.n)) && (plan.slice > 90 ? l.k === 'whole' && !/skylight/.test(l.n) : l.p.z > plan.slice - 3 || WIDE.test(l.n) || /tween|holds/.test(l.k)) : plan ? !/^(Superstructure|Bridge deck|Rudder|Aerial|Crow's nest)$/.test(l.n) && (near || !/^(Cabin|WC|Showers|First mate|Chief|Engine$|.*boiler|Chain)/.test(l.n)) : $('labelsOn').checked) && (l.k === k || !!plan?.side); gl.shadowMap.needsUpdate = true; draw();
 }
 function ground() {
-  const w = !!wet(); if (ground.was !== w) { ground.was = w; sea?.setVisible(w); if (!w) scene.background = BLUE; yard.visible = !w; gl.shadowMap.needsUpdate = true }
+  const w = !!wet(), s = !!(model() && stood), k = w ? 'sea' : s ? 'stand' : 'yard'; if (ground.was !== k) { ground.was = k; stood?.show(false); sea?.setVisible(w); if (!w) scene.background = BLUE; stood?.show(s); yard.visible = k === 'yard'; settled = false; gl.shadowMap.needsUpdate = true }
+  if (!plan) { orbit.maxDistance = s && cam.aspect > 1 ? 460 : 720;      // a tall screen has to stand outside the wall to see all of her
+    orbit.maxPolarAngle = s ? 1.62 : Math.PI }
   yard.key.position.set(...plan?.side ? [12, 45, 95] : plan ? [6, 100, 5] : [60, 90, 70]);
   const plain = !$('atsea').checked; $('wx').hidden = !w; $('model').setAttribute('aria-pressed', plain); document.querySelector('[data-p=weatherP]').hidden = plain || !!plan;
   $('model').hidden = document.querySelector('[data-p=cutP]').hidden = $('spot').hidden = !!plan; $('plan').hidden = $('side').hidden = $('color').hidden = !plan; $('side').setAttribute('aria-pressed', !!plan?.side); $('plans').setAttribute('aria-pressed', !!plan);
@@ -131,7 +137,7 @@ function goto(name, now) {
   const d = new T.Vector3(...VIEWS[name]).normalize(), tgt = new T.Vector3(0, 11, 0), c = cam.clone(), q = new T.Vector3(); let dist = 60, to;
   for (let i = 0; i < 60; i++) {
     to = tgt.clone().addScaledVector(d, dist); c.position.copy(to); c.lookAt(tgt); c.updateMatrixWorld(); const b = [9, 9, -9, -9];
-    for (const x of [-66.5, 66]) for (const y of [0, x > 0 ? 15 : 17]) for (const z of [-7, 7]) { q.set(x, y, z).project(c); b[0] = Math.min(b[0], q.x); b[1] = Math.min(b[1], q.y); b[2] = Math.max(b[2], q.x); b[3] = Math.max(b[3], q.y) }
+    for (const x of [-66.5, 66]) for (const y of [model() ? -17 : 0, x > 0 ? 15 : 17]) for (const z of [-7, 7]) { q.set(x, y, z).project(c); b[0] = Math.min(b[0], q.x); b[1] = Math.min(b[1], q.y); b[2] = Math.max(b[2], q.x); b[3] = Math.max(b[3], q.y) }
     for (const x of [-30, 0, 38]) { q.set(x, 26, 0).project(c); b[1] = Math.min(b[1], q.y); b[3] = Math.max(b[3], q.y) }
     const w = b[2] - b[0], h = b[3] - b[1], k = Math.max(w / 1.88, h / 1.5), t = Math.tan(T.MathUtils.degToRad(cam.fov) / 2) * dist;
     q.set((b[0] + b[2]) / 2 * t * cam.aspect, ((b[1] + b[3]) / 2 + .06) * t, 0).applyQuaternion(c.quaternion); tgt.addScaledVector(q, .6); dist *= 1 + (k - 1) * .6;
@@ -234,14 +240,17 @@ function indoors(t, dt) {
   inside += (roofed - inside) * Math.min(1, dt * 4);
   const noon = wet() ? sea.day ?? 1 : 0, night = wet() ? T.MathUtils.clamp(1.6 - noon * 2.4, 0, 1) : 0, on = Math.max(inside, night);
   upper = 1 - .6 * noon; if (glow) glow.u.uGlowDay.value = upper; burn(p.clone(), on, dt, snapped);
-  gl.toneMappingExposure = 1.1 + inside * (.4 + .35 * noon);                    // the eye opens up below return inside;
+  gl.toneMappingExposure = 1.1 + inside * (.4 + .35 * noon);                    // the eye opens up below
+  return inside;
 }
 
-let last = 0, slow = 0;
+let last = 0, slow = 0, touched = 0, settled = false; for (const e of ['pointerdown', 'wheel', 'keydown']) addEventListener(e, () => { touched = performance.now() }, {passive: true, capture: true});
 const wl = new T.Vector3(), g0 = new T.Vector3(0, -9.81, 0), ql = new T.Quaternion(), still = new T.Vector3();
 function tick(t) {
   requestAnimationFrame(tick); const dt = Math.min(.1, (t - last) / 1000 || .016); last = t;
-  const live = !lines() && (!!wet() || walker?.active || !!drive);
+  const still_ = stood?.room.visible, live = !lines() && (!!wet() || walker?.active || !!drive && !still_);
+  if (walker?.active) settled = false; else if (still_ && !settled && wires) { settled = true; for (let i = 0; i < 150; i++) wires.update(.033, {wind: wl.set(-7, 0, .6), gravity: g0.set(0, -9.81, 0)}); dirty = true }      // the flags are set as if in a breeze, and then nothing stirs
+  orbit.autoRotate = !!still_ && !calm && !spot && !fly && !down && !walker?.active && t - touched > 14000; orbit.autoRotateSpeed = -.28;
   if (wet()) { sea.update(dt, t / 1000); ship.updateMatrixWorld(); sea.holdShadows(); const s = sea.sun; const k = s.position.toArray().map(q => Math.round(q * 2)).join(); if (k !== shadowKey) { shadowKey = k; gl.shadowMap.needsUpdate = true } report(t) }
   ship.updateMatrixWorld();
   if (wires && !lines() && live) { if (wet()) { wl.copy(sea.windLocal); g0.copy(sea.gravityLocal) } else { wl.copy(still); g0.set(0, -9.81, 0) } wires.update(dt, {wind: wl, gravity: g0}) }
@@ -255,14 +264,16 @@ function tick(t) {
     orbit.update();
     // The eye stays above the waves.
     if (wet()) { const p = cam.position, low = Math.max(sea.heightAt(p.x, p.z), sea.heightAt(0, 0) - .5) + 1.3; if (p.y < low) { p.y = low; cam.lookAt(orbit.target) } }
+    if (still_ && cam.position.y < -7) { cam.position.y = -7; cam.lookAt(orbit.target) }
   }
-  sound?.update(dt, plan || lines() ? 'plan' : wet() ? 'sea' : 'model');
+  sound?.update(dt, plan || lines() || still_ && !walker?.active ? 'plan' : wet() ? 'sea' : 'model');
   if (!live && !dirty) return; dirty = false;
-  const far = cam.position.length(), aboard = spot || walker?.active; cam.near = plan ? Math.max(1, cam.position.distanceTo(orbit.target) - 90) : aboard ? .1 : Math.max(.3, Math.min((far - 80) * .5, wet() ? Math.abs(cam.position.y - 7.2) * .5 : 1e4)); cam.far = wet() ? 42000 : far + 120; cam.updateProjectionMatrix();
+  if (still_ && !spot && !walker?.active) { ray.set(cam.position, up.set(0, 0, -1).applyQuaternion(cam.quaternion)); ray.firstHitOnly = true; let d = Infinity; for (const m of meshes) if (m.visible && m.userData.solid) { const h = ray.intersectObject(m, false)[0]; if (h && h.distance < d && clip.every(p => p.distanceToPoint(h.point) >= 0)) d = h.distance } if (d > 500) d = cam.position.distanceTo(orbit.target); focus = focus && !calm ? focus + (d - focus) * Math.min(1, dt * 5) : d; if (Math.abs(d - focus) > d * .004) dirty = true }
+  const far = cam.position.length(), aboard = spot || walker?.active; cam.near = plan ? Math.max(1, cam.position.distanceTo(orbit.target) - 90) : aboard ? .1 : Math.max(.3, Math.min((far - 80) * .5, wet() ? Math.abs(cam.position.y - 7.2) * .5 : 1e4)); cam.far = wet() ? 42000 : far + 120; if (still_) { cam.near = aboard ? .1 : T.MathUtils.clamp((far - 80) * .1, .4, 6); cam.far = 1600 } cam.updateProjectionMatrix();
   const h = sea?.hemi, i = indoors(t, dt), hi = h?.intensity, ei = scene.environmentIntensity; if (wet() && !glow) { h.intensity *= 1 - .62 * i; scene.environmentIntensity *= 1 - .75 * i }
   if (glow) glow.hung.visible = !lines() && !plan;
-  glow?.update(ship, lines() || plan ? 0 : 1, !!wet(), wet() && sea.sun, i);
-  gl.render(scene, cam); if (wet()) { h.intensity = hi; scene.environmentIntensity = ei } place();
+  glow?.update(ship, lines() || plan ? 0 : 1, !!wet() || still_, wet() ? sea.sun : still_ && stood.day, i);
+  shoot(); if (wet()) { h.intensity = hi; scene.environmentIntensity = ei } place();
   // Ease the resolution down if the machine cannot keep up.
   if (live && document.visibilityState === 'visible') { slow = slow * .97 + dt * .03; if (slow > .028 && ratio > 1 && t > 9000) { ratio = Math.max(1, ratio - .25); gl.setPixelRatio(ratio); size(); slow = .016 } }
 }
@@ -277,10 +288,10 @@ canvas.addEventListener('pointerup', e => {
   const d = down; down = null; if (!d || walker?.active || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 5) return;
   const r = canvas.getBoundingClientRect(); ray.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam); ray.firstHitOnly = false;
   const hit = ray.intersectObjects(meshes.filter(m => m.visible), false).find(h => clip.every(p => p.distanceToPoint(h.point) >= 0));
-  if (picked) picked.userData.m.emissive.copy(picked.userData.glow); picked = null; draw();
+  if (picked) for (const m of [picked.userData.m, picked.userData.clean]) m?.emissive.copy(picked.userData.glow); picked = null; draw();
   const near = wires && !lines() ? wires.pick(ray) : null; if (near && near.distance < (hit?.distance ?? Infinity)) { const w = wires.poke(ray); if (w) sound?.pluck(w.point, w.long); $('part').textContent = w ? w.name : ''; return }
   if (!hit) { $('part').textContent = ''; return }
-  picked = hit.object; picked.userData.m.emissive.setHex(0x3a2a10);
+  picked = hit.object; (model() ? picked.userData.clean : picked.userData.m).emissive.setHex(0x3a2a10);
   const [a, b] = picked.userData.n.replace(/ \(.*\)/, '').split(' / '), high = Math.round(ship.worldToLocal(hit.point.clone()).y / .3048); $('part').textContent = `${b[0].toUpperCase() + b.slice(1)}${b.toLowerCase().includes(a) ? '' : ', ' + a}. ${high} ft above the keel.`;
 });
 
@@ -327,7 +338,7 @@ async function start(saved) {
   goto('Quarter', true);
   const mod = n => import(`./${n}.js`).catch(e => (console.error(n, e), null));
   try {
-    const [res, lab, nv, S, W, K, D, A, G] = await Promise.all([fetch(MODEL), fetch('labels.json').then(r => r.json()), fetch('nav.json').then(r => r.json()), mod('sea'), mod('wires'), mod('walk'), mod('drive'), mod('sound'), import('./light.js').then(q => q.createLight()).catch(e => (console.error('light', e), null))]); if (!res.ok) throw new Error(res.status);
+    const [res, lab, nv, S, W, K, D, A, G, B] = await Promise.all([fetch(MODEL), fetch('labels.json').then(r => r.json()), fetch('nav.json').then(r => r.json()), mod('sea'), mod('wires'), mod('walk'), mod('drive'), mod('sound'), import('./light.js').then(q => q.createLight()).catch(e => (console.error('light', e), null)), mod('stand')]); if (!res.ok) throw new Error(res.status);
     const rd = (/\.gz$/.test(MODEL) ? res.body.pipeThrough(new DecompressionStream('gzip')) : res.body).getReader(), parts = []; let got = 0; for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length; $('load').textContent = `Loading the ship, ${(got / 1e6).toFixed(1)} MB` }
     const g = await new GLTFLoader().parseAsync(await new Blob(parts).arrayBuffer(), ''); nav = nv; swings(nv.swings || []); drawn = new Set(nv.drawn);
     g.scene.traverse(o => {
@@ -347,7 +358,7 @@ async function start(saved) {
     $('plan').append(...PLANS.map((q, i) => { const o = document.createElement('optgroup'), seen = new Set(); o.label = q[1]; o.append(new Option(q[1], i + '/'));
       for (const l of labels.filter(l => l.k === q[0] && !SKIP.test(l.n)).sort((a, b) => a.n.localeCompare(b.n, 'en', {numeric: true}))) if (!seen.has(l.n)) { seen.add(l.n); o.append(new Option(HOLDS[l.n] ? `${l.n}, ${HOLDS[l.n]}` : l.n, `${i}/${labels.indexOf(l)}`)) } return o }));
     if (S) { sea = S.createSea({scene, ship, renderer: gl, camera: cam, nav}); for (const m of meshes) sea.frost?.(m.userData.m); $('weather').append(...sea.WEATHERS.map(w => new Option(w, w))) }
-    glow = G; if (glow) { for (const m of meshes) glow.lit(m.userData.m); nav.lamps.push(...glow.hang(ship)) }
+    glow = G; Stand = B; if (glow) { for (const m of meshes) glow.lit(m.userData.m); nav.lamps.push(...glow.hang(ship)) }
     if (D) drive = D.createDrive({meshes, nav});
     if (W) { wires = W.createWires({ship, nav}); for (const m of wires.materials) { m.clippingPlanes = clip; const f = m.onBeforeCompile, k = m.customProgramCacheKey(); m.onBeforeCompile = (s, r) => { f.call(m, s, r); s.uniforms.uBlue = uBlue; s.fragmentShader = 'uniform float uBlue;\n' + s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.80, .85, .97), uBlue);') }; m.customProgramCacheKey = () => k + '|blue'; sea?.airy(m) } }
     if (K) { walker = K.createWalker({camera: cam, dom: canvas, ship, meshes: meshes.filter(m => !/, lowered/.test(m.userData.n)), nav, ui: {labels: labels.map(l => ({name: l.n, layer: l.k, p: l.p})), root: stage}}); walker.onexit = walked; (window.requestIdleCallback || setTimeout)(() => walker.prepare()) } else $('walk').hidden = true;
@@ -358,6 +369,6 @@ async function start(saved) {
   } catch (e) { $('load').textContent = 'The model could not be loaded. Reload the page to try again.'; console.error(e) }
 }
 requestAnimationFrame(tick);
-window.gabrielle = {get sea() { return sea }, get wires() { return wires }, get walker() { return walker }, get sound() { return sound }, get glow() { return glow }, take, goto, pick, cam, gl, get nav() { return nav }};   // handy in the console
+window.gabrielle = {get sea() { return sea }, get wires() { return wires }, get walker() { return walker }, get sound() { return sound }, get glow() { return glow }, get stand() { return stood }, take, goto, pick, cam, gl, get nav() { return nav }};   // handy in the console
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({...Object.fromEntries(ids.map(i => [i, $(i).type === 'checkbox' ? $(i).checked : $(i).value])), deck: level()[0], cam: (plan ? plan.back.cam : cam.position).toArray(), tgt: (plan ? plan.back.tgt : orbit.target).toArray(), spot: plan ? plan.back.spot : $('spot').value, plan: plan ? $('plan').value : '', side: !!plan?.side}));
 hot?.ready ? hot.ready(start) : start(hot?.data);
