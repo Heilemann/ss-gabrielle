@@ -41,7 +41,8 @@ blender -b -P to_blend.py -- gabrielle.glb gabrielle.blend
 | `drive.py`, `drive.js` | Engine, shaft and screw, and their movement |
 | `rigging.py`, `wires.js` | Wires and flags, and their physics |
 | `sea.js`, `sea-common.js`, `water.js`, `weather.js` | Sea, sky and weather |
-| `stand.js` | The Model view: clean paint, stand, boardroom and lens blur |
+| `stand.js` | The Model view: clean paint, the boardroom and its fire, lens blur and glow |
+| `room.py`, `room_skins.py`, `room_light.py` | Build the boardroom into `room/`: furniture, surfaces and baked light. Run `room_skins.py`, then `room.py 512` |
 | `bake.py`, `light.js`, `light.webp`, `light.json` | Bounced light |
 | `walk.js`, `viewer.js`, `index.html` | Walking, cameras, blueprint plans and side sections and the page |
 | `materials.py`, `textures/` | Materials. `textures/raw` holds the AI-generated originals; `process.py` turns them into the images used |

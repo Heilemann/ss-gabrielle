@@ -104,7 +104,7 @@ function blend(ms = 750) {
   $('labels').animate([{opacity: 0}, {opacity: 0, offset: .35}, {opacity: 1}], {duration: ms * 1.3, easing: 'ease-out'});
 }
 function apply() {
-  if (model() && !stood && meshes.length) stood = Stand.createStand({scene, gl, meshes, clip, glow});
+  if (model() && !stood && meshes.length) { stood = Stand.createStand({scene, gl, meshes, clip, glow}); stood.onready(draw) }
   const hid = above.slice(0, level()[2]).flat(), ln = lines(); if (plan && !plan.side) hid.push('rigging'); if (plan?.side && plan.slice < -1) hid.push('rigging', 'stack');      /* cut to port of them, only scraps would be left */ cutT.constant = plan && !plan.side ? plan.deck[2] : 99; cutT.normal.set(0, -1, 0);
   if (plan?.side && plan.whole === SIDES[1] && !plan.room && !plan.at) { const n = Math.hypot(.22, 1); cutT.normal.set(0, -.22 / n, -1 / n); cutT.constant = (3.2 + .22 * 12) / n }      // the house is narrower the higher it goes, so the slice leans in with it
   cutS.constant = plan?.side ? plan.slice : plan || $('cutSide').value === '0' ? 99 : 7.6 - 15 * $('cutSide').value / 100; cutB.constant = plan || $('cutBow').value === '0' ? 99 : 67 - 133 * $('cutBow').value / 100;
@@ -267,6 +267,7 @@ function tick(t) {
     if (still_ && cam.position.y < -7) { cam.position.y = -7; cam.lookAt(orbit.target) }
   }
   sound?.update(dt, plan || lines() || still_ && !walker?.active ? 'plan' : wet() ? 'sea' : 'model');
+  if (still_ && stood.stir(dt, t / 1000, cam, calm)) dirty = true;                     // the fire in the grate, and the lamp drawn up when the eye goes above it
   if (!live && !dirty) return; dirty = false;
   if (still_ && !spot && !walker?.active) { ray.set(cam.position, up.set(0, 0, -1).applyQuaternion(cam.quaternion)); ray.firstHitOnly = true; let d = Infinity; for (const m of meshes) if (m.visible && m.userData.solid) { const h = ray.intersectObject(m, false)[0]; if (h && h.distance < d && clip.every(p => p.distanceToPoint(h.point) >= 0)) d = h.distance } if (d > 500) d = cam.position.distanceTo(orbit.target); focus = focus && !calm ? focus + (d - focus) * Math.min(1, dt * 5) : d; if (Math.abs(d - focus) > d * .004) dirty = true }
   const far = cam.position.length(), aboard = spot || walker?.active; cam.near = plan ? Math.max(1, cam.position.distanceTo(orbit.target) - 90) : aboard ? .1 : Math.max(.3, Math.min((far - 80) * .5, wet() ? Math.abs(cam.position.y - 7.2) * .5 : 1e4)); cam.far = wet() ? 42000 : far + 120; if (still_) { cam.near = aboard ? .1 : T.MathUtils.clamp((far - 80) * .1, .4, 6); cam.far = 1600 } cam.updateProjectionMatrix();
@@ -365,7 +366,7 @@ async function start(saved) {
     if (A && sea) { sound = A.createSound({camera: cam, ship, meshes, nav, sea, drive, walker, wires}); if (walker) walker.onstep = sound.foot; hear() }
     $('spot').value = 0; restore(saved); sea?.setHour(+$('hour').value); if (sea && $('weather').value !== 'auto') { sea.auto = false; sea.setWeather($('weather').value, true) } else if (sea) { sea.setWeather('Overcast', true); sea.auto = true }
     apply(); $('load').hidden = true;
-    { const todo = [...meshes], idle = window.requestIdleCallback || (f => setTimeout(f, 60)), next = () => { const m = todo.pop(); if (m) { outline(m); idle(next) } }; setTimeout(() => idle(next), 2500) }   // the line work, made ready a part at a time
+    { const todo = [...meshes], idle = window.requestIdleCallback || (f => setTimeout(f, 60)), next = () => { const m = todo.pop(); if (m) { outline(m); idle(next) } }; setTimeout(() => idle(next), 2500); setTimeout(() => Stand?.prepare?.().catch(() => {}), 1500) }   // the line work, made ready a part at a time
   } catch (e) { $('load').textContent = 'The model could not be loaded. Reload the page to try again.'; console.error(e) }
 }
 requestAnimationFrame(tick);
