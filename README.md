@@ -90,6 +90,7 @@ blender -b -P to_blend.py -- gabrielle.glb gabrielle.blend
 She is taken to be close to a Liberty ship, so these follow Liberty practice:
 
 - **Boat deck:** open rails all round, with chained gaps at the boats. The drawing shows none.
+- **Boom cradles:** each pair of cargo booms lies lashed in a portable frame across its hatch. The drawing has them lowered, with nothing under their ends.
 - **Mushroom ventilators:** the drawing has two small unnamed circles right in front of the two aft doors on the boat deck, and two larger ones further forward. They are taken for ventilators, and the aft pair stands clear of the doors here.
 - **Wing stairs:** rails on the open side and round each stairwell. The drawing shows none.
 - **Expedition flag:** the 1933 Starkweather-Moore emblem on white. The drawing shows no flag and the book describes none.

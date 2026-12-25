@@ -44,15 +44,28 @@ for s in (1, -1):
 add('rigging', 'Mast bands', 'metal', rod((826.3, 0, 254.8), (826.3, 0, 257.2), 10.35, 32))
 
 # ---------------------------------------------------------------- cargo gear
+REST = 10                                                             # how far in from its head a boom lies in its cradle
 for i, (heel, head, lift, top) in enumerate(BOOMS):
     s = np.sign(head[1]); h = np.array(head); d = (h-heel)/np.linalg.norm(h-heel); tip = h-d*1.2
     line('Topping lift', 'standing', [lift, top], .16)
     add('rigging', 'Mast bands', 'metal', rod(tip-d*.9, tip+d*.9, 1.45, 14)); block(tip-(0, 0, 1.2)); block(np.array(heel)+d*4-(0, 0, 1.2))
     line('Cargo runner', 'running', [tip-(0, 0, 3), np.array(heel)+d*4-(0, 0, 3)], .11, .0035)
-    # the guy is stowed: boom head down to a cleat on the hatch coaming, so the side decks stay clear
-    cl = np.array((tip[0]-d[0]*14, s*42.6, 143)); add('rigging', 'Cleats', 'metal', bx(cl[0]-1.2, cl[0]+1.2, s*41.9, s*42.9, 142.6, 143.4))
+    # the guy is stowed: boom head to a cleat on the end of the gallows it lies in, clear of the covers and the side decks
+    g = h-d*REST; cl = np.array((g[0], s*43.2, g[2]-1.15-6.2+.5)); add('rigging', 'Cleats', 'metal', bx(cl[0]-.3, cl[0]+.3, s*42.9, s*43.5, cl[2]-.6, cl[2]), bx(cl[0]-.25, cl[0]+.25, s*42, s*44.4, cl[2]-.1, cl[2]+.3))
     line('Boom guy', 'running', [tip+(0, s*1.2, 0), cl], .1, .03)
     if s > 0: line('Cargo hook', 'hanging', [tip-(0, 0, 3), tip-(0, 0, 9.2)], .11, 0., weight='hook', floor=145.3*M)
+
+# At sea each pair lies lashed in a portable gallows across its hatch: posts outside the coaming, a beam over the covers, and a
+# wood-lined crutch under each boom, open below so the runner passes through.
+for heel, head, _, _ in BOOMS[::2]:                                    # the port one of each pair; the other mirrors it
+    h, q = np.array(head), np.array(heel); d = (h-q)/np.linalg.norm(h-q); x, y, z = h-d*REST; r = 1.15; b = z-r-6.2; n = 'Cradles for cargo booms'
+    add('rigging', n, 'mast', bx(x-1, x+1, -45.6, 45.6, b-2.4, b-2), bx(x-1, x+1, -45.6, 45.6, b-.4, b), bx(x-.2, x+.2, -45.6, 45.6, b-2.1, b-.3))
+    for s in (1, -1):
+        foot = 139 - .2
+        add('rigging', n, 'mast', bx(x-1, x+1, s*43.6, s*45.6, foot, b-2.3), bx(x-2, x+2, s*42.8, s*46.4, foot, foot+.7), rod((x, s*44, b-6.2), (x, s*39.6, b-2.2), .45, 8),
+            *[bx(x-.9, x+.9, s*y+k*2.1-.3, s*y+k*2.1+.3, b-.1, z+.5) for k in (1, -1)])
+        add('rigging', n, 'wood', bx(x-.9, x+.9, s*y-1.8, s*y+1.8, z-r-.9, z-r-.02), *[bx(x-.9, x+.9, s*y+k*1.5-.3, s*y+k*1.5+.3, z-r-.1, z+.4) for k in (1, -1)])
+        add('rigging', n, 'metal', bx(x-.45, x+.45, s*y-2.4, s*y+2.4, z+r, z+r+.22), *[bx(x-.45, x+.45, s*y+k*2.4-.12, s*y+k*2.4+.12, z-.8, z+r+.2) for k in (1, -1)])
 
 # ---------------------------------------------------------------- lifeboats
 for x, s, y, z, zb in DAVITS:

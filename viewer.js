@@ -62,7 +62,7 @@ const uPx = {value: new T.Vector2()}, uBlue = {value: 0}, rims = [.82, .36].map(
   m.onBeforeCompile = s => { s.uniforms.uPx = uPx; s.vertexShader = 'uniform vec2 uPx;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvec2 rim = (normalMatrix * normal).xy; gl_Position.xy += rim / max(length(rim), 1e-4) * uPx * gl_Position.w;') }; return m });
 const floats = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(-72, 7.187, 9), new T.Vector3(72, 7.187, 9)]), new T.LineDashedMaterial({color: 0xffffff, dashSize: .9, gapSize: .6})); floats.computeLineDistances(); floats.visible = false; ship.add(floats);
 const light = ink.clone(); light.opacity = .5; light.clippingPlanes = clip;
-const SLIM = /rails|dodgers|davits|boarding chains|ladder|booms/, INBOARD = /hull frames/, OVERHEAD = /Door handles|hanging carcasses|meat rails/, WIDE = /hold #|Hatch|Reefer|Bosun|castle|^Engine room$|Upper/, MAIN = /^(Lower hold|Engine room$|Bridge$|Bosun|Steering|Crew's|Officers'|Captain's cabin|Owner|Aftcastle|Forecastle|Reefer)/;
+const SLIM = /rails|dodgers|davits|boarding chains|ladder|booms/, INBOARD = /hull frames/, OVERHEAD = /Door handles|hanging carcasses|meat rails/, WIDE = /hold #|Hatch|Reefer|[Bb]osun| tank$|castle|^Engine room$|Upper/, MAIN = /^(Lower hold|Engine room$|Bridge$|Bosun|Lower bosun|.* tank$|Steering|Crew's|Officers'|Captain's cabin|Owner|Aftcastle|Forecastle|Reefer)/;
 // The sweep of every door, dotted as on the drawing.
 const sweeps = [];
 function swings(list) {
@@ -118,7 +118,7 @@ function apply() {
   }
   gl.toneMapping = ln ? T.NoToneMapping : T.ACESFilmicToneMapping; paper.needsUpdate = true;
   if (wires) { wires.setVisible(!ln || !!plan?.side && plan.slice > -1); wires.setHidden(hid); uBlue.value = blue ? 1 : 0; wires.materials[1].visible = !blue; } gl.shadowMap.enabled = !ln; ground();
-  const k = level()[0]; for (const l of labels) l.on = (plan?.side ? !SKIP.test(l.n) && (near || plan.slice > 90 || MAIN.test(l.n)) && (plan.slice > 90 ? l.k === 'whole' && !/skylight/.test(l.n) : l.p.z > plan.slice - 3 || WIDE.test(l.n) || /tween|holds/.test(l.k)) : plan ? !/^(Superstructure|Bridge deck|Rudder|Aerial|Crow's nest)$/.test(l.n) && (near || !/^(Cabin|WC|Showers|First mate|Chief|Engine$|.*boiler|Chain)/.test(l.n)) : $('labelsOn').checked) && (l.k === k || !!plan?.side); gl.shadowMap.needsUpdate = true; draw();
+  const k = level()[0]; for (const l of labels) l.on = (plan?.side ? (!SKIP.test(l.n) || / tank$/.test(l.n)) && (near || plan.slice > 90 || MAIN.test(l.n)) && (plan.slice > 90 ? l.k === 'whole' && !/skylight/.test(l.n) : l.p.z > plan.slice - 3 || WIDE.test(l.n) || /tween|holds/.test(l.k)) : plan ? !/^(Superstructure|Bridge deck|Rudder|Aerial|Crow's nest)$/.test(l.n) && (near || !/^(Cabin|WC|Showers|First mate|Chief|Engine$|.*boiler|Chain)/.test(l.n)) : $('labelsOn').checked) && (l.k === k || !!plan?.side); gl.shadowMap.needsUpdate = true; draw();
 }
 function ground() {
   const w = !!wet(), s = !!(model() && stood), k = w ? 'sea' : s ? 'stand' : 'yard'; if (ground.was !== k) { ground.was = k; stood?.show(false); sea?.setVisible(w); if (!w) scene.background = BLUE; stood?.show(s); yard.visible = k === 'yard'; settled = false; gl.shadowMap.needsUpdate = true }

@@ -103,7 +103,7 @@ def labels(out):
     from headroom import point
     # Room labels: the drawing's own text, at the drawing's own positions.
     NAMES = {'1': 'WC', '2': 'Showers', '3': 'Cabin 3', '19': "Officers' mess", '20': 'Galley', '21': "Crew's mess", '22': 'Engine room top', '5': 'First mate', '6': 'Chief engineer', '26': 'Refrigeration', '23': "Bosun's stores",
-             '24': 'Valve space', '27': "Captain's cabin", '28': "Captain's office", '29': 'Radio room', '30': "Owner's suite", '31': 'Bridge', '32': 'Chart room', '1,2': 'WC, shower'}
+             '24': 'Valve space', '27': "Captain's cabin", '28': "Captain's office", '29': 'Radio room', '30': "Owner's suite", '31': 'Bridge', '32': 'Chart room', '#1 tank': 'Deep tank', '#3 tank': 'Aft peak tank', 'peak tank': 'Fore peak tank', 'Peak tank': 'Fore peak tank', '1,2': 'WC, shower'}
     VIEWS = [('bridge', 1050, 1225, 197), ('super', 1262, 1435, 174), ('main', 1490, 1640, 151), ('tween', 1712, 1860, 113), ('holds', 1892, 2045, 45)]
     words, lab = [], []
     for b in page.get_text('dict')['blocks']:
@@ -115,11 +115,13 @@ def labels(out):
             if not a < y < b or h < 9 or t in ('hatch', 'hatches', 'tweendeck'): continue
             if v == 'tween' and t.startswith('hold #'): t = 'Tweendeck ' + t
             n = NAMES.get(t) or ('Cabin '+t if t[0].isdigit() else t[0].upper()+t[1:]); lab.append([v, n, round((wx(v, x)-X0)*M, 2), round((point(wx(v, x), 0, z) if v in ('super', 'bridge') else z)*M, 2), round(-(CY[v]-y)*M, 2)])
+    lab.append(['holds', "Lower bosun's store", round((1472-X0)*M, 2), round(84*M, 2), -2.6])      # over the deep tank, so set to one side of its name
     lab.append(['tween', 'Steering engine', round((172-X0)*M, 2), round(113*M, 2), 0])
     for n, x, z in (('Forecastle', 1545, 172), ('Aftcastle', 200, 170), ('Stack', 826, 282), ("Crow's nest", 1272, 250), ('Flying bridge', 892, 226), ('Engine room skylight', 729.5, 178), ('Aerial', 700, 282), ('Hatch #1', 1341, 149), ('Hatch #2', 1176, 149), ('Hatch #3', 1006, 149), ('Hatch #4', 502, 149), ('Hatch #5', 336, 149), ('Rudder', 138, 50)):
         lab.append(['whole', n, round((x-X0)*M, 2), round(point(x, 0, z, 99)*M, 2), 0])
     for q in lab:                                                          # the arrows' ends, where the drawing had to write outside the hull
         if q[1] == 'Chain locker': q[2], q[4] = 61.0, 1.05
+        if q[1] == 'Fore peak tank': q[2] = 62.3                           # clear of the deep tank's name
         if q[1] == 'Valve space': q[4] = -.35
     open(out+'/labels.json', 'w').write('[\n'+',\n'.join(json.dumps(q, ensure_ascii=False) for q in lab)+'\n]\n')
 
