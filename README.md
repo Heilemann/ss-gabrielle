@@ -1,6 +1,6 @@
 # SS Gabrielle
 
-A walkable 3D model of the tramp steamer *Gabrielle* from *Beyond the Mountains of Madness*, built from her blueprint (`blueprint.ai`).
+A walkable 3D model of the tramp steamer *Gabrielle* from *Beyond the Mountains of Madness*, built from [the Gabrielle blueprint](https://mountainsofmadness.org/keeper-journal/2020/7/23/the-gabrielle-blueprint) on mountainsofmadness.org (`blueprint.ai` here).
 
 ![The Gabrielle under way in morning light, trailing smoke](screenshots/morning.jpg)
 
